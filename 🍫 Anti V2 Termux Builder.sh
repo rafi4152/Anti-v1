@@ -1261,6 +1261,7 @@ cat << 'ANTIV1_EOF_SNIFFER_JS' > "$ROOT/app/src/main/assets/x_sniffer_v4.js"
   }
   document.addEventListener("contextmenu", e => {
     const t = e.target; if (!t || !window.B40Bridge) return;
+    if (window.B40Bridge.isMediaGrabberEnabled && !window.B40Bridge.isMediaGrabberEnabled()) return;
     if (t.closest && t.closest('[data-testid="tweetText"],input,textarea,[role="textbox"],p,h1,h2,h3')) return;
     if (window.getSelection && String(window.getSelection()).trim().length > 0) return;
     const art = t.closest ? t.closest("article") : null;
@@ -1290,6 +1291,10 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     const p = (location.pathname || "").toLowerCase();
     return p.includes("/i/flow/") || p.includes("/i/jf/") || p.includes("signup") || p.includes("setup_profile") || p.includes("/settings/profile");
   }
+  function isEditOrSetupRoute() {
+    const p = (location.pathname || "").toLowerCase();
+    return p.includes("setup_profile") || p.includes("/settings/profile");
+  }
   function isVisible(el) {
     if (!el || el.disabled || el.readOnly) return false;
     const r = el.getBoundingClientRect();
@@ -1302,7 +1307,7 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
   function findVisibleStepInputs() {
     const allInputs = [...document.querySelectorAll("input, textarea")].filter(isVisible);
     const allSelects = [...document.querySelectorAll("select")].filter(isVisible);
-    let nameEl = null, userEl = null, passEl = null, bioEl = null, webEl = null;
+    let nameEl = null, userEl = null, passEl = null, bioEl = null, locEl = null, webEl = null;
     let dobMonth = null, dobDay = null, dobYear = null;
     const bodyLow = (document.body?.innerText || "").slice(0, 900).toLowerCase();
     const isUsernameScreen = bodyLow.includes("what should we call you") || bodyLow.includes("choose a username") || location.pathname.toLowerCase().includes("username");
@@ -1316,6 +1321,7 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
       if (nm.includes("email") || ac.includes("email") || tp === "email" || nm.includes("phone") || nm.includes("verif") || nm.includes("code") || tp === "tel" || lb.includes("email") || lb.includes("phone")) continue;
       if (tp === "password" || nm.includes("password") || lb.includes("password")) passEl = el;
       else if (el.tagName === "TEXTAREA" || nm.includes("description") || dt.includes("bio") || lb.includes("bio")) bioEl = el;
+      else if (nm === "location" || lb.includes("location")) locEl = el;
       else if (tp === "url" || nm === "url" || lb.includes("website")) webEl = el;
       else if (nm === "username" || ac === "username" || lb.includes("username") || (isUsernameScreen && (nm === "text" || tp === "text"))) userEl = el;
       else if (nm === "name" || nm === "displayname" || ac === "name" || (lb.includes("name") && !lb.includes("username"))) nameEl = el;
@@ -1327,7 +1333,7 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
       else if (al.includes("year")) dobYear = sel;
     }
     if (!dobMonth && !dobDay && !dobYear && allSelects.length >= 3) { dobMonth = allSelects[0]; dobDay = allSelects[1]; dobYear = allSelects[2]; }
-    return { nameEl, userEl, passEl, bioEl, webEl, dobMonth, dobDay, dobYear };
+    return { nameEl, userEl, passEl, bioEl, locEl, webEl, dobMonth, dobDay, dobYear };
   }
   function setReactVal(el, val) {
     if (!el || !val) return false;
@@ -1369,17 +1375,27 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     }
     return { m, d, y };
   }
+
+  let lastFallbackMs = 0;
   function watchSetupProfileError() {
     try {
-      const p = (location.pathname || "").toLowerCase();
-      if (!p.includes("setup_profile") && !p.includes("/settings/profile")) return;
-      const txt = (document.body?.innerText || "").slice(0, 700).toLowerCase();
-      if (txt.includes("something went wrong") || txt.includes("try reloading")) {
+      if (!isEditOrSetupRoute()) return;
+      const now = Date.now();
+      if (now - lastFallbackMs < 2600) return;
+      const txt = (document.body?.innerText || "").slice(0, 1200).toLowerCase();
+      const hasErr = txt.includes("something went wrong") || txt.includes("try reloading") || txt.includes("oops, something went wrong") || txt.includes("this page is down");
+      const hasForm = Boolean(document.querySelector('input[name="displayName"], textarea[name="description"], input[name="location"]'));
+      if (hasForm) { sessionStorage.removeItem("_av2_sp_tries"); return; }
+      if (hasErr) {
+        lastFallbackMs = now;
         const tries = parseInt(sessionStorage.getItem("_av2_sp_tries") || "0", 10);
-        if (tries === 0) { sessionStorage.setItem("_av2_sp_tries", "1"); location.replace("https://x.com/settings/profile"); }
-        else if (tries === 1) { sessionStorage.setItem("_av2_sp_tries", "2"); location.replace("https://mobile.x.com/settings/profile"); }
-      } else if (document.querySelector('input[name="displayName"], textarea[name="description"]')) {
-        sessionStorage.removeItem("_av2_sp_tries");
+        if (tries === 0) { sessionStorage.setItem("_av2_sp_tries", "1"); location.replace("https://mobile.x.com/settings/profile"); }
+        else if (tries === 1) { sessionStorage.setItem("_av2_sp_tries", "2"); location.replace("https://x.com/settings/profile"); }
+        else if (tries === 2) {
+          sessionStorage.setItem("_av2_sp_tries", "3");
+          const retryBtn = [...document.querySelectorAll('button,[role="button"]')].find(b => /retry|try again/i.test(b.innerText || ""));
+          if (retryBtn) retryBtn.click(); else location.reload();
+        }
       }
     } catch (e) {}
   }
@@ -1393,7 +1409,7 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
       }
     } catch (e) {}
     const rnd = Math.floor(100 + Math.random() * 899);
-    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", dob: "May 18, 1996", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd };
+    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", dob: "May 18, 1996", city: "New York, USA", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd };
   }
   function mutateUsername() {
     if (!curPersona) curPersona = fetchPersonaFromNative();
@@ -1409,6 +1425,7 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     if (f.userEl && setReactVal(f.userEl, p.username)) count++;
     if (f.passEl && setReactVal(f.passEl, p.password)) count++;
     if (f.bioEl  && setReactVal(f.bioEl,  p.bio)) count++;
+    if (f.locEl  && setReactVal(f.locEl,  p.city || "New York, USA")) count++;
     if (f.webEl  && setReactVal(f.webEl,  p.website)) count++;
     if (f.dobMonth || f.dobDay || f.dobYear) {
       const dob = parseDobParts(p.dob);
@@ -1420,7 +1437,7 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
       window.B40Bridge.savePersonaCreds(f.nameEl ? (p.full_name || "") : "", f.userEl ? (p.username || "") : "", f.passEl ? (p.password || "") : "", f.bioEl ? (p.bio || "") : "");
     }
     const st = document.getElementById("_av2_af_st");
-    if (st) st.textContent = count > 0 ? ("✅ বসে সেভ হয়েছে (" + count + " ফিল্ড)") : "⚠️ এই স্ক্রিনে ইনপুট নেই";
+    if (st) st.textContent = count > 0 ? ("✅ বসে সেভ হয়েছে (" + count + " ফিল্ড • Location/Bio সহ)") : "⚠️ এই স্ক্রিনে ইনপুট নেই";
   }
   function renderPopup() {
     if (document.hidden) return;
@@ -1428,8 +1445,8 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     if (!isTargetRoute()) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
     const f = findVisibleStepInputs();
     const hasDob = Boolean(f.dobMonth || f.dobDay || f.dobYear);
-    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.webEl, hasDob].join("");
-    if (!(f.nameEl || f.userEl || f.passEl || f.bioEl || f.webEl || hasDob)) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
+    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.locEl, !!f.webEl, hasDob].join("");
+    if (!(f.nameEl || f.userEl || f.passEl || f.bioEl || f.locEl || f.webEl || hasDob)) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
     if (dismissedStepKey === stepKey) return;
     if (!curPersona) curPersona = fetchPersonaFromNative();
     try {
@@ -1441,7 +1458,7 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     if (!bar) {
       bar = document.createElement("div"); bar.id = "_av2_af_bar";
       bar.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483647;background:rgba(15,20,38,0.86);color:#F8FAFC;border:1.5px solid #00F5D4;border-radius:14px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,0.8);font-family:system-ui,sans-serif;font-size:11px;backdrop-filter:blur(6px);";
-      bar.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><b style="color:#00F5D4;font-size:11px;">🧬 Smart Step Autofill (Name + DOB)</b><span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span></div><div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div style="display:flex;gap:5px;"><button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button><button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button><button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button></div><div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>`;
+      bar.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><b style="color:#00F5D4;font-size:11px;">🧬 Smart Setup & Profile Autofill</b><span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span></div><div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div style="display:flex;gap:5px;"><button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button><button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button><button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button></div><div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>`;
       document.body.appendChild(bar);
       document.getElementById("_av2_af_x").onclick = () => { dismissedStepKey = stepKey; bar.remove(); };
       document.getElementById("_av2_af_go").onclick = () => fillActiveStepAndSave(curPersona);
@@ -1450,12 +1467,13 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     }
     function updateInfo() {
       const info = document.getElementById("_av2_af_info");
-      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • 📅 " + (curPersona.dob || "May 18, 1996") + " • @" + curPersona.username;
+      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • 📍 " + (curPersona.city || "USA") + " • @" + curPersona.username;
     }
     updateInfo();
   }
-  setInterval(renderPopup, 2200);
-  setTimeout(renderPopup, 600);
+  window.__av2AfTick = renderPopup;
+  setInterval(renderPopup, 1600);
+  setTimeout(renderPopup, 500);
 })();
 ANTIV2_EOF_AUTOFILL_JS
 
@@ -1692,7 +1710,7 @@ public class ConfigStore {
     public static int getLightSpeedEq(Context c) { return clampEq(getInt(c, "eq_light_spd", 90)); }
     public static void setLightSpeedEq(Context c, int v) { setInt(c, "eq_light_spd", clampEq(v)); }
 
-    public static int getLightIntEq(Context c) { return clampEq(getInt(c, "eq_light_int", 95)); }
+    public static int getLightIntEq(Context c) { return clampEq(getInt(c, "eq_light_int", 130)); }
     public static void setLightIntEq(Context c, int v) { setInt(c, "eq_light_int", clampEq(v)); }
     public static int getLightingIntensityPct(Context c) {
         return Math.max(0, Math.min(100, Math.round(((getLightIntEq(c) + 50) / 200f) * 100f)));
@@ -1702,6 +1720,10 @@ public class ConfigStore {
     // 0=DJ Strobe, 1=Neon Chase, 2=Biye-Bari Twinkle, 3=Choco Pulse, 4=OFF
     public static int getTubeWidthDp(Context c) { return Math.max(2, Math.min(8, getInt(c, "eq_tube_dp", 3))); }
     public static void setTubeWidthDp(Context c, int v) { setInt(c, "eq_tube_dp", Math.max(2, Math.min(8, v))); }
+    public static String getCustomBio(Context c) { return getStr(c, "opt_custom_bio", ""); }
+    public static void setCustomBio(Context c, String v) { setStr(c, "opt_custom_bio", v); }
+    public static String getCustomLocation(Context c) { return getStr(c, "opt_custom_loc", ""); }
+    public static void setCustomLocation(Context c, String v) { setStr(c, "opt_custom_loc", v); }
     public static int getLightingMode(Context c) { return Math.max(0, Math.min(4, getInt(c, "opt_light_mode", 4))); }
     public static void setLightingMode(Context c, int mode) { setInt(c, "opt_light_mode", Math.max(0, Math.min(4, mode))); }
 
@@ -3348,30 +3370,35 @@ public class ThemeMorphEngine {
         }
     }
 
-    // CONTINUOUS NEON TUBE-LIGHT RIM (Zero dotted bulbs, 90% less GPU/battery load, auto-pauses when unfocused!)
+    // CONTINUOUS NEON TUBE-LIGHT RIM (90% Vibrant Jhakanaaka Motion + Traveling Energy Beam — Only 3 GPU draws!)
     public static class DynamicRimLightsView extends View {
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint corePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sparkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Matrix rotMatrix = new Matrix();
-        private SweepGradient sweepShader = null;
+        private final Matrix sparkMatrix = new Matrix();
+        private SweepGradient sweepShader = null, sparkShader = null;
         private int lastW = 0, lastH = 0, lastMode = -1;
         private final float density;
         private float phase = 0f;
         private final Handler tickHandler = new Handler(Looper.getMainLooper());
-        private boolean ticking = false;
-        private boolean hasFocus = true;
+        private boolean ticking = false, hasFocus = true;
 
         private final int[] palCyber = new int[]{
-            Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"), Color.parseColor("#A855F7"),
-            Color.parseColor("#FF007F"), Color.parseColor("#FFD700"), Color.parseColor("#00F5D4")
+            Color.parseColor("#FF0055"), Color.parseColor("#00F5D4"), Color.parseColor("#FFD700"),
+            Color.parseColor("#A855F7"), Color.parseColor("#38BDF8"), Color.parseColor("#22C55E"), Color.parseColor("#FF0055")
         };
         private final int[] palChoco = new int[]{
-            Color.parseColor("#F6C95E"), Color.parseColor("#FF8A3D"), Color.parseColor("#F472B6"),
-            Color.parseColor("#FDE68A"), Color.parseColor("#F6C95E")
+            Color.parseColor("#FFD700"), Color.parseColor("#FF6B00"), Color.parseColor("#FF2E93"),
+            Color.parseColor("#FFF2A6"), Color.parseColor("#FFD700")
         };
         private final int[] palEmerald = new int[]{
-            Color.parseColor("#00FF9D"), Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"),
-            Color.parseColor("#10B981"), Color.parseColor("#00FF9D")
+            Color.parseColor("#00FF88"), Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"),
+            Color.parseColor("#FACC15"), Color.parseColor("#00FF88")
+        };
+        private final int[] palSpark = new int[]{
+            Color.TRANSPARENT, Color.TRANSPARENT, Color.parseColor("#88FFFFFF"),
+            Color.WHITE, Color.parseColor("#88FFFFFF"), Color.TRANSPARENT, Color.TRANSPARENT
         };
 
         private final Runnable ticker = new Runnable() {
@@ -3379,70 +3406,53 @@ public class ThemeMorphEngine {
                 if (!ticking || !isAttachedToWindow()) return;
                 if (hasFocus && getVisibility() == VISIBLE && !IS_USER_SCROLLING) {
                     int spdEq = ConfigStore.getLightSpeedEq(getContext());
-                    float spd = Math.max(0.20f, (spdEq + 70f) / 130f);
-                    phase = (phase + 3.2f * spd) % 360f;
+                    float spd = Math.max(0.35f, (spdEq + 75f) / 95f);
+                    phase = (phase + 7.2f * spd) % 360f;
                     invalidate();
                 }
-                tickHandler.postDelayed(this, hasFocus ? 64L : 400L);
+                tickHandler.postDelayed(this, hasFocus ? 32L : 350L);
             }
         };
 
         public DynamicRimLightsView(Context c) {
             super(c);
             this.density = c.getResources().getDisplayMetrics().density;
-            glowPaint.setStyle(Paint.Style.STROKE);
-            corePaint.setStyle(Paint.Style.STROKE);
-            setClickable(false);
-            setFocusable(false);
+            glowPaint.setStyle(Paint.Style.STROKE); corePaint.setStyle(Paint.Style.STROKE); sparkPaint.setStyle(Paint.Style.STROKE);
+            setClickable(false); setFocusable(false);
         }
 
-        @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
-            super.onWindowFocusChanged(hasWindowFocus);
-            hasFocus = hasWindowFocus;
-        }
-
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            ticking = true; hasFocus = true;
-            tickHandler.removeCallbacks(ticker);
-            tickHandler.post(ticker);
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            ticking = false;
-            tickHandler.removeCallbacks(ticker);
-            super.onDetachedFromWindow();
-        }
+        @Override public void onWindowFocusChanged(boolean hasWindowFocus) { super.onWindowFocusChanged(hasWindowFocus); hasFocus = hasWindowFocus; }
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); ticking = true; hasFocus = true; tickHandler.removeCallbacks(ticker); tickHandler.post(ticker); }
+        @Override protected void onDetachedFromWindow() { ticking = false; tickHandler.removeCallbacks(ticker); super.onDetachedFromWindow(); }
 
         @Override protected void onDraw(Canvas canvas) {
-            int w = getWidth(), h = getHeight();
-            int mode = ConfigStore.getLightingMode(getContext());
-            float intensity = ConfigStore.getLightingIntensityPct(getContext()) / 100f;
-            if (w <= 0 || h <= 0 || mode == 4 || intensity <= 0.02f) return;
+            int w = getWidth(), h = getHeight(), mode = ConfigStore.getLightingMode(getContext());
+            float intensity = Math.max(0.25f, ConfigStore.getLightingIntensityPct(getContext()) / 100f);
+            if (w <= 0 || h <= 0 || mode == 4) return;
 
             int[] pal = (mode == 3) ? palChoco : ((mode == 2) ? palEmerald : palCyber);
             if (sweepShader == null || w != lastW || h != lastH || mode != lastMode) {
                 lastW = w; lastH = h; lastMode = mode;
                 sweepShader = new SweepGradient(w / 2f, h / 2f, pal, null);
-                glowPaint.setShader(sweepShader);
-                corePaint.setShader(sweepShader);
+                sparkShader = new SweepGradient(w / 2f, h / 2f, palSpark, null);
+                glowPaint.setShader(sweepShader); corePaint.setShader(sweepShader); sparkPaint.setShader(sparkShader);
             }
 
-            float tubeDp = ConfigStore.getTubeWidthDp(getContext());
-            float pulse = (mode == 3) ? (0.65f + 0.35f * (float) Math.sin(Math.toRadians(phase * 2.0))) : 1.0f;
-            rotMatrix.setRotate(phase, w / 2f, h / 2f);
-            sweepShader.setLocalMatrix(rotMatrix);
+            float tubeDp = Math.max(3f, ConfigStore.getTubeWidthDp(getContext()));
+            float strobe = (mode == 0) ? (0.72f + 0.28f * (float) Math.sin(Math.toRadians(phase * 4.0)))
+                         : ((mode == 3) ? (0.68f + 0.32f * (float) Math.sin(Math.toRadians(phase * 2.5))) : 1.0f);
+            rotMatrix.setRotate(phase, w / 2f, h / 2f); sweepShader.setLocalMatrix(rotMatrix);
+            sparkMatrix.setRotate((360f - (phase * 1.6f % 360f)), w / 2f, h / 2f); sparkShader.setLocalMatrix(sparkMatrix);
 
-            float pad = (tubeDp + 1.5f) * density;
-            float rad = 16f * density;
-
-            glowPaint.setStrokeWidth((tubeDp * 2.5f) * density);
-            glowPaint.setAlpha(Math.round(82f * intensity * pulse));
+            float pad = (tubeDp + 1.2f) * density, rad = 16f * density;
+            glowPaint.setStrokeWidth((tubeDp * 3.0f) * density); glowPaint.setAlpha(Math.min(255, Math.round(135f * intensity * strobe)));
             canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, glowPaint);
 
-            corePaint.setStrokeWidth(tubeDp * density);
-            corePaint.setAlpha(Math.round(235f * intensity * pulse));
+            corePaint.setStrokeWidth((tubeDp * 1.15f) * density); corePaint.setAlpha(Math.min(255, Math.round(250f * intensity * strobe)));
             canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, corePaint);
+
+            sparkPaint.setStrokeWidth((tubeDp * 1.4f) * density); sparkPaint.setAlpha(Math.min(255, Math.round(235f * intensity)));
+            canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, sparkPaint);
         }
     }
 
@@ -4278,6 +4288,26 @@ public class EqualizerStudioDialog {
         colBox.addView(swRow);
         lay.addView(colBox);
 
+        LinearLayout profBox = mkSectionBox(ctx, th, d, "📝 কাস্টম প্রোফাইল সেটআপ (Bio & Location অটোফিল)", tf);
+        final android.widget.EditText etDefBio = new android.widget.EditText(ctx);
+        etDefBio.setHint("কাস্টম Description/Bio (খালি রাখলে র‍্যান্ডম বসবে)");
+        etDefBio.setText(ConfigStore.getCustomBio(ctx));
+        etDefBio.setTextColor(Color.WHITE); etDefBio.setHintTextColor(Color.parseColor("#94A3B8"));
+        etDefBio.setTextSize(11f); etDefBio.setBackgroundResource(R.drawable.bg_input_dark);
+        etDefBio.setPadding(dp(ctx, 8), dp(ctx, 6), dp(ctx, 8), dp(ctx, 6));
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp2.setMargins(0, 0, 0, dp(ctx, 6)); etDefBio.setLayoutParams(blp2);
+
+        final android.widget.EditText etDefLoc = new android.widget.EditText(ctx);
+        etDefLoc.setHint("কাস্টম Location (যেমন: New York, USA)");
+        etDefLoc.setText(ConfigStore.getCustomLocation(ctx));
+        etDefLoc.setTextColor(Color.WHITE); etDefLoc.setHintTextColor(Color.parseColor("#94A3B8"));
+        etDefLoc.setTextSize(11f); etDefLoc.setBackgroundResource(R.drawable.bg_input_dark);
+        etDefLoc.setPadding(dp(ctx, 8), dp(ctx, 6), dp(ctx, 8), dp(ctx, 6));
+        profBox.addView(etDefBio); profBox.addView(etDefLoc);
+        lay.addView(profBox);
+
+
         // SECTION 4: SYSTEM SWITCHES
         LinearLayout optBox = mkSectionBox(ctx, th, d, "⚙️ অপশনাল সিস্টেম সুইচ (A-to-Z কন্ট্রোল)", tf);
         addSwitch(ctx, optBox, tf, th, "🖼️ Media Load ON (ছবি/ভিডিও লোড — OFF করলে আল্ট্রা স্মুথ)", ConfigStore.isMediaLoadEnabled(ctx),
@@ -4316,6 +4346,8 @@ public class EqualizerStudioDialog {
         bApply.setBackgroundResource(R.drawable.bg_btn_primary);
         bApply.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 42)));
         bApply.setOnClickListener(v -> {
+            ConfigStore.setCustomBio(ctx, etDefBio.getText().toString().trim());
+            ConfigStore.setCustomLocation(ctx, etDefLoc.getText().toString().trim());
             HapticEngine.play(ctx, v, HapticEngine.PATTERN_EDIT_SAVE);
             dlg.dismiss();
             if (onApplyRefresh != null) onApplyRefresh.run();
@@ -6945,51 +6977,78 @@ public class MainActivity extends AppCompatActivity {
     private final java.util.Map<String, Long> bgLastCheckedMap = new java.util.concurrent.ConcurrentHashMap<>();
     private final Runnable bgUsernameMonitor = new Runnable() {
         @Override public void run() {
-            if (!bgCheckBusy && ConfigStore.isAutoUserCheckEnabled(MainActivity.this) && profiles != null && profiles.length() > 0 && (rvProfiles == null || rvProfiles.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)) {
-                final int len = profiles.length();
-                JSONObject picked = null;
+            boolean hasUnchecked = false;
+            if (!bgCheckBusy && profiles != null && profiles.length() > 0 && (rvProfiles == null || rvProfiles.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)) {
+                final List<JSONObject> batch = new ArrayList<>();
+                final boolean allowTok = ConfigStore.isAutoFetchUserFromToken(MainActivity.this);
                 long now = System.currentTimeMillis();
-                for (int tries = 0; tries < len; tries++) {
-                    JSONObject cand = profiles.optJSONObject((bgCheckCursor + tries) % len);
+                for (int i = 0; i < profiles.length() && batch.size() < 3; i++) {
+                    JSONObject cand = profiles.optJSONObject(i);
                     if (cand == null) continue;
+                    String st = cand.optString("x_status", "NEW");
                     String u = cand.optString("x_user", "").trim().replace("@", "");
                     String tk = cand.optString("auth_token", "").trim();
                     String cid = cand.optString("id", "");
                     long prev = bgLastCheckedMap.containsKey(cid) ? bgLastCheckedMap.get(cid) : 0L;
-                    boolean canTok = ConfigStore.isAutoFetchUserFromToken(getApplicationContext()) && !tk.isEmpty();
-                    if ((!u.isEmpty() || canTok) && (now - prev) >= 20000L) {
-                        picked = cand;
-                        bgCheckCursor = (bgCheckCursor + tries + 1) % len;
-                        break;
+                    boolean canCheck = !u.isEmpty() || (allowTok && !tk.isEmpty());
+                    if (canCheck && ("NEW".equals(st) || "CHECK".equals(st)) && (now - prev) >= 12000L) {
+                        batch.add(cand); bgLastCheckedMap.put(cid, now); hasUnchecked = true;
                     }
                 }
-                if (picked != null) {
-                    final String pid = picked.optString("id");
-                    final String uname = picked.optString("x_user", "").trim().replace("@", "");
-                    final String tok = picked.optString("auth_token", "").trim();
-                    final String oldSt = picked.optString("x_status", "");
-                    final boolean allowTok = ConfigStore.isAutoFetchUserFromToken(getApplicationContext());
-                    bgLastCheckedMap.put(pid, now);
+                if (batch.isEmpty() && ConfigStore.isAutoUserCheckEnabled(MainActivity.this)) {
+                    int len = profiles.length();
+                    for (int tries = 0; tries < len; tries++) {
+                        JSONObject cand = profiles.optJSONObject((bgCheckCursor + tries) % len);
+                        if (cand == null) continue;
+                        String u = cand.optString("x_user", "").trim().replace("@", "");
+                        String cid = cand.optString("id", "");
+                        long prev = bgLastCheckedMap.containsKey(cid) ? bgLastCheckedMap.get(cid) : 0L;
+                        if (!u.isEmpty() && (now - prev) >= 180000L) {
+                            batch.add(cand); bgLastCheckedMap.put(cid, now); bgCheckCursor = (bgCheckCursor + tries + 1) % len; break;
+                        }
+                    }
+                }
+                if (!batch.isEmpty()) {
                     bgCheckBusy = true;
                     new Thread(() -> {
+                        boolean anyChanged = false;
                         try {
-                            AccountCheckerEngine.Result res = AccountCheckerEngine.checkSingleTokenSafe(tok, uname, allowTok);
-                            boolean changed = (!"CHECK".equals(res.status) && !res.status.equals(oldSt)) || (!res.username.isEmpty() && !res.username.equals(uname));
-                            if (changed) {
-                                JSONObject upd = new JSONObject();
-                                if (!"CHECK".equals(res.status)) upd.put("x_status", res.status);
-                                if (!res.username.isEmpty()) upd.put("x_user", res.username);
-                                ProfileDatabase.updateProfileFields(getApplicationContext(), pid, upd);
-                                handler.post(() -> { reloadData(); refreshAll(); });
+                            java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(batch.size());
+                            List<java.util.concurrent.Future<Boolean>> futs = new ArrayList<>();
+                            for (final JSONObject item : batch) {
+                                futs.add(ex.submit(() -> {
+                                    try {
+                                        String pid = item.optString("id");
+                                        String uname = item.optString("x_user", "").trim().replace("@", "");
+                                        String tok = item.optString("auth_token", "").trim();
+                                        String oldSt = item.optString("x_status", "");
+                                        AccountCheckerEngine.Result r = (!uname.isEmpty())
+                                            ? AccountCheckerEngine.checkSingleTokenSafe("", uname, false)
+                                            : AccountCheckerEngine.checkSingleTokenSafe(tok, "", allowTok);
+                                        if ((!"CHECK".equals(r.status) && !r.status.equals(oldSt)) || (!r.username.isEmpty() && uname.isEmpty())) {
+                                            JSONObject upd = new JSONObject();
+                                            if (!"CHECK".equals(r.status)) upd.put("x_status", r.status);
+                                            if (!r.username.isEmpty()) upd.put("x_user", r.username);
+                                            ProfileDatabase.updateProfileFields(getApplicationContext(), pid, upd);
+                                            return true;
+                                        }
+                                    } catch (Exception ignored) {}
+                                    return false;
+                                }));
                             }
+                            for (java.util.concurrent.Future<Boolean> f : futs) {
+                                try { if (Boolean.TRUE.equals(f.get(8500L, java.util.concurrent.TimeUnit.MILLISECONDS))) anyChanged = true; } catch (Exception ignored) { f.cancel(true); }
+                            }
+                            ex.shutdownNow();
                         } catch (Exception ignored) {
                         } finally {
                             bgCheckBusy = false;
+                            if (anyChanged) handler.post(() -> { if (!isFinishing() && !isDestroyed()) { reloadData(); refreshAll(); } });
                         }
                     }).start();
                 }
             }
-            handler.postDelayed(this, 180000L);
+            handler.postDelayed(this, hasUnchecked ? 5000L : 60000L);
         }
     };
 
@@ -7070,7 +7129,13 @@ public class MainActivity extends AppCompatActivity {
             @Override public void onLaunch(JSONObject p) { launchSingleProfile(p); }
             @Override public void onStop(JSONObject p) { stopSingleProfileSilently(p); }
             @Override public void onVault(JSONObject p) {
-                CookieEditorDialog.show(MainActivity.this, p, false, () -> { reloadData(); refreshAll(); });
+                CookieEditorDialog.show(MainActivity.this, p, false, () -> {
+                    reloadData(); refreshAll();
+                    String pid = p.optString("id", "");
+                    if (!pid.isEmpty() && (!p.optString("x_user", "").trim().isEmpty() || !p.optString("auth_token", "").trim().isEmpty())) {
+                        runSafeLiveChecker(Collections.singletonList(pid));
+                    }
+                });
             }
             @Override public void onMore(JSONObject p) { showProfileOptions(p); }
             @Override public void onToggleSelect(String pid, boolean ch) {
@@ -7190,7 +7255,7 @@ public class MainActivity extends AppCompatActivity {
         handler.removeCallbacks(liveRuntimeTicker);
         handler.postDelayed(liveRuntimeTicker, 1000L);
         handler.removeCallbacks(bgUsernameMonitor);
-        if (ConfigStore.isAutoUserCheckEnabled(this)) handler.postDelayed(bgUsernameMonitor, 60000L);
+        handler.postDelayed(bgUsernameMonitor, 4000L);
 
         reloadData();
         if (profiles.length() == 0) {
@@ -8874,6 +8939,7 @@ public class BrowserActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(null);
+        for (WebView w : tabs) { try { w.onResume(); w.resumeTimers(); } catch (Throwable ignored) {} }
         RefreshRateHelper.forceMaxRefreshRate(this);
         setContentView(R.layout.activity_browser);
 
@@ -9244,6 +9310,10 @@ public class BrowserActivity extends AppCompatActivity {
                     if (idx >= 0 && url != null && url.startsWith("http")) {
                         tabUrls.set(idx, url);
                         if (idx == activeTabIdx && !etUrl.hasFocus()) etUrl.setText(url);
+                        if (url.contains("x.com") || url.contains("twitter.com")) {
+                            String af = loadAsset("x_autofill_v2.js");
+                            if (!af.isEmpty()) view.evaluateJavascript(af + ";if(window.__av2AfTick)window.__av2AfTick();", null);
+                        }
                     }
                 }
             }
@@ -9284,7 +9354,7 @@ public class BrowserActivity extends AppCompatActivity {
                 // Inject clean Auto-Persona detector on signup / i/jf / setup_profile / settings/profile (Zero fetch hooks!)
                 if (url != null) {
                     String loU = url.toLowerCase();
-                    if (loU.contains("/i/flow/") || loU.contains("/i/jf/") || loU.contains("signup") || loU.contains("setup_profile") || loU.contains("/settings/profile")) {
+                    if (loU.contains("x.com") || loU.contains("twitter.com")) {
                         String customAf = ConfigStore.getCustomAutoCreatorScript(getApplicationContext());
                         String af = (customAf != null && customAf.trim().length() > 30) ? customAf : loadAsset("x_autofill_v2.js");
                         if (!af.isEmpty()) v.evaluateJavascript(af, null);
@@ -9760,6 +9830,13 @@ public class BrowserActivity extends AppCompatActivity {
 
     private void showBrowserToolsDrawer() {
         List<NeonCardDialogHelper.CardOption> cards = new ArrayList<>();
+        final boolean _mgOn = profile != null && profile.optBoolean("media_grabber_on", false);
+        cards.add(new NeonCardDialogHelper.CardOption(_mgOn ? "📥 Media Grabber (এই প্রোফাইল): ON" : "📥 Media Grabber (এই প্রোফাইল): OFF", "এই প্রোফাইলের জন্য পার্মানেন্ট সেভ থাকবে (ডিফল্ট OFF)", _mgOn ? "ON" : "OFF", _mgOn ? "#065F46" : "#1E293B", "#090D16", _mgOn ? "#00FF9D" : "#94A3B8", () -> {
+            boolean nxt = !_mgOn;
+            try { if (profile != null) profile.put("media_grabber_on", nxt); } catch (Exception ignored) {}
+            ProfileDatabase.updateProfileFields(this, activeLoadedPid, new JSONObject() {{ try { put("media_grabber_on", nxt); } catch (Exception ignored) {} }});
+            Toast.makeText(this, nxt ? "✅ এই প্রোফাইলে Media Grabber পার্মানেন্ট ON হয়েছে!" : "🔕 এই প্রোফাইলে Media Grabber OFF করা হয়েছে!", Toast.LENGTH_LONG).show();
+        }));
         cards.add(new NeonCardDialogHelper.CardOption("⚡ Autofill Multi-Country Persona", "নাম, ছোট @user (_ সহ), Bio ও Website অটো বসাও", "FILL", "#0C3D31", "#071E19", "#10B981", () -> autofillPersonaInWebView(false)));
         cards.add(new NeonCardDialogHelper.CardOption("🎲 Retry Short @Username", "ইউজারনেম না নিলে ছোট নতুন @user বসাও", "RETRY", "#3B1D15", "#24110C", "#F6C95E", () -> autofillPersonaInWebView(true)));
         cards.add(new NeonCardDialogHelper.CardOption("🌸 10M+ Japanese Anime Avatar", "ম্যাচিউর অ্যানিমে/এডিটোরিয়াল ~200KB প্রোফাইল পিকচার বানাও", "AVATAR", "#522258", "#1E0B21", "#F472B6", this::showInlineAnimeAvatarDialog));
@@ -10213,8 +10290,7 @@ public class BrowserActivity extends AppCompatActivity {
 
     @Override protected void onPause() {
         handler.removeCallbacks(browserMotiWatcher);
-        for (WebView w : tabs) { try { w.onPause(); } catch (Throwable ignored) {} }
-        if (secondaryWeb != null) { try { secondaryWeb.onPause(); } catch (Throwable ignored) {} }
+        for (WebView w : tabs) { try { w.evaluateJavascript("document.querySelectorAll('video').forEach(v=>{try{v.pause();}catch(e){}});", null); } catch (Throwable ignored) {} }
         super.onPause();
         saveSessionSnapshot();
     }
@@ -10307,9 +10383,18 @@ public class BrowserActivity extends AppCompatActivity {
                 });
             }).start();
         }
+        @JavascriptInterface public boolean isMediaGrabberEnabled() {
+            return profile != null && profile.optBoolean("media_grabber_on", false);
+        }
         @JavascriptInterface public String getFreshPersonaJson() {
-            try { return OfflineSpintaxEngine.buildPersonaBySeed(getApplicationContext(), Math.abs(System.nanoTime())).toString(); }
-            catch (Exception e) { return "{}"; }
+            try {
+                JSONObject p = OfflineSpintaxEngine.buildPersonaBySeed(getApplicationContext(), Math.abs(System.nanoTime()));
+                String cBio = ConfigStore.getCustomBio(getApplicationContext()).trim();
+                String cLoc = ConfigStore.getCustomLocation(getApplicationContext()).trim();
+                if (!cBio.isEmpty()) p.put("bio", cBio);
+                if (!cLoc.isEmpty()) p.put("city", cLoc);
+                return p.toString();
+            } catch (Exception e) { return "{}"; }
         }
         @JavascriptInterface public String getGeneratedAvatarBase64() {
             try {

@@ -159,6 +159,26 @@ public class EqualizerStudioDialog {
         colBox.addView(swRow);
         lay.addView(colBox);
 
+        LinearLayout profBox = mkSectionBox(ctx, th, d, "📝 কাস্টম প্রোফাইল সেটআপ (Bio & Location অটোফিল)", tf);
+        final android.widget.EditText etDefBio = new android.widget.EditText(ctx);
+        etDefBio.setHint("কাস্টম Description/Bio (খালি রাখলে র‍্যান্ডম বসবে)");
+        etDefBio.setText(ConfigStore.getCustomBio(ctx));
+        etDefBio.setTextColor(Color.WHITE); etDefBio.setHintTextColor(Color.parseColor("#94A3B8"));
+        etDefBio.setTextSize(11f); etDefBio.setBackgroundResource(R.drawable.bg_input_dark);
+        etDefBio.setPadding(dp(ctx, 8), dp(ctx, 6), dp(ctx, 8), dp(ctx, 6));
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp2.setMargins(0, 0, 0, dp(ctx, 6)); etDefBio.setLayoutParams(blp2);
+
+        final android.widget.EditText etDefLoc = new android.widget.EditText(ctx);
+        etDefLoc.setHint("কাস্টম Location (যেমন: New York, USA)");
+        etDefLoc.setText(ConfigStore.getCustomLocation(ctx));
+        etDefLoc.setTextColor(Color.WHITE); etDefLoc.setHintTextColor(Color.parseColor("#94A3B8"));
+        etDefLoc.setTextSize(11f); etDefLoc.setBackgroundResource(R.drawable.bg_input_dark);
+        etDefLoc.setPadding(dp(ctx, 8), dp(ctx, 6), dp(ctx, 8), dp(ctx, 6));
+        profBox.addView(etDefBio); profBox.addView(etDefLoc);
+        lay.addView(profBox);
+
+
         // SECTION 4: SYSTEM SWITCHES
         LinearLayout optBox = mkSectionBox(ctx, th, d, "⚙️ অপশনাল সিস্টেম সুইচ (A-to-Z কন্ট্রোল)", tf);
         addSwitch(ctx, optBox, tf, th, "🖼️ Media Load ON (ছবি/ভিডিও লোড — OFF করলে আল্ট্রা স্মুথ)", ConfigStore.isMediaLoadEnabled(ctx),
@@ -197,6 +217,8 @@ public class EqualizerStudioDialog {
         bApply.setBackgroundResource(R.drawable.bg_btn_primary);
         bApply.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 42)));
         bApply.setOnClickListener(v -> {
+            ConfigStore.setCustomBio(ctx, etDefBio.getText().toString().trim());
+            ConfigStore.setCustomLocation(ctx, etDefLoc.getText().toString().trim());
             HapticEngine.play(ctx, v, HapticEngine.PATTERN_EDIT_SAVE);
             dlg.dismiss();
             if (onApplyRefresh != null) onApplyRefresh.run();

@@ -6,6 +6,10 @@
     const p = (location.pathname || "").toLowerCase();
     return p.includes("/i/flow/") || p.includes("/i/jf/") || p.includes("signup") || p.includes("setup_profile") || p.includes("/settings/profile");
   }
+  function isEditOrSetupRoute() {
+    const p = (location.pathname || "").toLowerCase();
+    return p.includes("setup_profile") || p.includes("/settings/profile");
+  }
   function isVisible(el) {
     if (!el || el.disabled || el.readOnly) return false;
     const r = el.getBoundingClientRect();
@@ -18,7 +22,7 @@
   function findVisibleStepInputs() {
     const allInputs = [...document.querySelectorAll("input, textarea")].filter(isVisible);
     const allSelects = [...document.querySelectorAll("select")].filter(isVisible);
-    let nameEl = null, userEl = null, passEl = null, bioEl = null, webEl = null;
+    let nameEl = null, userEl = null, passEl = null, bioEl = null, locEl = null, webEl = null;
     let dobMonth = null, dobDay = null, dobYear = null;
     const bodyLow = (document.body?.innerText || "").slice(0, 900).toLowerCase();
     const isUsernameScreen = bodyLow.includes("what should we call you") || bodyLow.includes("choose a username") || location.pathname.toLowerCase().includes("username");
@@ -32,6 +36,7 @@
       if (nm.includes("email") || ac.includes("email") || tp === "email" || nm.includes("phone") || nm.includes("verif") || nm.includes("code") || tp === "tel" || lb.includes("email") || lb.includes("phone")) continue;
       if (tp === "password" || nm.includes("password") || lb.includes("password")) passEl = el;
       else if (el.tagName === "TEXTAREA" || nm.includes("description") || dt.includes("bio") || lb.includes("bio")) bioEl = el;
+      else if (nm === "location" || lb.includes("location")) locEl = el;
       else if (tp === "url" || nm === "url" || lb.includes("website")) webEl = el;
       else if (nm === "username" || ac === "username" || lb.includes("username") || (isUsernameScreen && (nm === "text" || tp === "text"))) userEl = el;
       else if (nm === "name" || nm === "displayname" || ac === "name" || (lb.includes("name") && !lb.includes("username"))) nameEl = el;
@@ -43,7 +48,7 @@
       else if (al.includes("year")) dobYear = sel;
     }
     if (!dobMonth && !dobDay && !dobYear && allSelects.length >= 3) { dobMonth = allSelects[0]; dobDay = allSelects[1]; dobYear = allSelects[2]; }
-    return { nameEl, userEl, passEl, bioEl, webEl, dobMonth, dobDay, dobYear };
+    return { nameEl, userEl, passEl, bioEl, locEl, webEl, dobMonth, dobDay, dobYear };
   }
   function setReactVal(el, val) {
     if (!el || !val) return false;
@@ -85,17 +90,27 @@
     }
     return { m, d, y };
   }
+
+  let lastFallbackMs = 0;
   function watchSetupProfileError() {
     try {
-      const p = (location.pathname || "").toLowerCase();
-      if (!p.includes("setup_profile") && !p.includes("/settings/profile")) return;
-      const txt = (document.body?.innerText || "").slice(0, 700).toLowerCase();
-      if (txt.includes("something went wrong") || txt.includes("try reloading")) {
+      if (!isEditOrSetupRoute()) return;
+      const now = Date.now();
+      if (now - lastFallbackMs < 2600) return;
+      const txt = (document.body?.innerText || "").slice(0, 1200).toLowerCase();
+      const hasErr = txt.includes("something went wrong") || txt.includes("try reloading") || txt.includes("oops, something went wrong") || txt.includes("this page is down");
+      const hasForm = Boolean(document.querySelector('input[name="displayName"], textarea[name="description"], input[name="location"]'));
+      if (hasForm) { sessionStorage.removeItem("_av2_sp_tries"); return; }
+      if (hasErr) {
+        lastFallbackMs = now;
         const tries = parseInt(sessionStorage.getItem("_av2_sp_tries") || "0", 10);
-        if (tries === 0) { sessionStorage.setItem("_av2_sp_tries", "1"); location.replace("https://x.com/settings/profile"); }
-        else if (tries === 1) { sessionStorage.setItem("_av2_sp_tries", "2"); location.replace("https://mobile.x.com/settings/profile"); }
-      } else if (document.querySelector('input[name="displayName"], textarea[name="description"]')) {
-        sessionStorage.removeItem("_av2_sp_tries");
+        if (tries === 0) { sessionStorage.setItem("_av2_sp_tries", "1"); location.replace("https://mobile.x.com/settings/profile"); }
+        else if (tries === 1) { sessionStorage.setItem("_av2_sp_tries", "2"); location.replace("https://x.com/settings/profile"); }
+        else if (tries === 2) {
+          sessionStorage.setItem("_av2_sp_tries", "3");
+          const retryBtn = [...document.querySelectorAll('button,[role="button"]')].find(b => /retry|try again/i.test(b.innerText || ""));
+          if (retryBtn) retryBtn.click(); else location.reload();
+        }
       }
     } catch (e) {}
   }
@@ -109,7 +124,7 @@
       }
     } catch (e) {}
     const rnd = Math.floor(100 + Math.random() * 899);
-    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", dob: "May 18, 1996", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd };
+    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", dob: "May 18, 1996", city: "New York, USA", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd };
   }
   function mutateUsername() {
     if (!curPersona) curPersona = fetchPersonaFromNative();
@@ -125,6 +140,7 @@
     if (f.userEl && setReactVal(f.userEl, p.username)) count++;
     if (f.passEl && setReactVal(f.passEl, p.password)) count++;
     if (f.bioEl  && setReactVal(f.bioEl,  p.bio)) count++;
+    if (f.locEl  && setReactVal(f.locEl,  p.city || "New York, USA")) count++;
     if (f.webEl  && setReactVal(f.webEl,  p.website)) count++;
     if (f.dobMonth || f.dobDay || f.dobYear) {
       const dob = parseDobParts(p.dob);
@@ -136,7 +152,7 @@
       window.B40Bridge.savePersonaCreds(f.nameEl ? (p.full_name || "") : "", f.userEl ? (p.username || "") : "", f.passEl ? (p.password || "") : "", f.bioEl ? (p.bio || "") : "");
     }
     const st = document.getElementById("_av2_af_st");
-    if (st) st.textContent = count > 0 ? ("✅ বসে সেভ হয়েছে (" + count + " ফিল্ড)") : "⚠️ এই স্ক্রিনে ইনপুট নেই";
+    if (st) st.textContent = count > 0 ? ("✅ বসে সেভ হয়েছে (" + count + " ফিল্ড • Location/Bio সহ)") : "⚠️ এই স্ক্রিনে ইনপুট নেই";
   }
   function renderPopup() {
     if (document.hidden) return;
@@ -144,8 +160,8 @@
     if (!isTargetRoute()) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
     const f = findVisibleStepInputs();
     const hasDob = Boolean(f.dobMonth || f.dobDay || f.dobYear);
-    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.webEl, hasDob].join("");
-    if (!(f.nameEl || f.userEl || f.passEl || f.bioEl || f.webEl || hasDob)) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
+    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.locEl, !!f.webEl, hasDob].join("");
+    if (!(f.nameEl || f.userEl || f.passEl || f.bioEl || f.locEl || f.webEl || hasDob)) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
     if (dismissedStepKey === stepKey) return;
     if (!curPersona) curPersona = fetchPersonaFromNative();
     try {
@@ -157,7 +173,7 @@
     if (!bar) {
       bar = document.createElement("div"); bar.id = "_av2_af_bar";
       bar.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483647;background:rgba(15,20,38,0.86);color:#F8FAFC;border:1.5px solid #00F5D4;border-radius:14px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,0.8);font-family:system-ui,sans-serif;font-size:11px;backdrop-filter:blur(6px);";
-      bar.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><b style="color:#00F5D4;font-size:11px;">🧬 Smart Step Autofill (Name + DOB)</b><span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span></div><div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div style="display:flex;gap:5px;"><button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button><button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button><button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button></div><div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>`;
+      bar.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><b style="color:#00F5D4;font-size:11px;">🧬 Smart Setup & Profile Autofill</b><span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span></div><div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div style="display:flex;gap:5px;"><button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button><button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button><button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button></div><div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>`;
       document.body.appendChild(bar);
       document.getElementById("_av2_af_x").onclick = () => { dismissedStepKey = stepKey; bar.remove(); };
       document.getElementById("_av2_af_go").onclick = () => fillActiveStepAndSave(curPersona);
@@ -166,10 +182,11 @@
     }
     function updateInfo() {
       const info = document.getElementById("_av2_af_info");
-      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • 📅 " + (curPersona.dob || "May 18, 1996") + " • @" + curPersona.username;
+      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • 📍 " + (curPersona.city || "USA") + " • @" + curPersona.username;
     }
     updateInfo();
   }
-  setInterval(renderPopup, 2200);
-  setTimeout(renderPopup, 600);
+  window.__av2AfTick = renderPopup;
+  setInterval(renderPopup, 1600);
+  setTimeout(renderPopup, 500);
 })();

@@ -106,6 +106,7 @@
   }
   document.addEventListener("contextmenu", e => {
     const t = e.target; if (!t || !window.B40Bridge) return;
+    if (window.B40Bridge.isMediaGrabberEnabled && !window.B40Bridge.isMediaGrabberEnabled()) return;
     if (t.closest && t.closest('[data-testid="tweetText"],input,textarea,[role="textbox"],p,h1,h2,h3')) return;
     if (window.getSelection && String(window.getSelection()).trim().length > 0) return;
     const art = t.closest ? t.closest("article") : null;

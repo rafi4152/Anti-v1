@@ -374,30 +374,35 @@ public class ThemeMorphEngine {
         }
     }
 
-    // CONTINUOUS NEON TUBE-LIGHT RIM (Zero dotted bulbs, 90% less GPU/battery load, auto-pauses when unfocused!)
+    // CONTINUOUS NEON TUBE-LIGHT RIM (90% Vibrant Jhakanaaka Motion + Traveling Energy Beam — Only 3 GPU draws!)
     public static class DynamicRimLightsView extends View {
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint corePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sparkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Matrix rotMatrix = new Matrix();
-        private SweepGradient sweepShader = null;
+        private final Matrix sparkMatrix = new Matrix();
+        private SweepGradient sweepShader = null, sparkShader = null;
         private int lastW = 0, lastH = 0, lastMode = -1;
         private final float density;
         private float phase = 0f;
         private final Handler tickHandler = new Handler(Looper.getMainLooper());
-        private boolean ticking = false;
-        private boolean hasFocus = true;
+        private boolean ticking = false, hasFocus = true;
 
         private final int[] palCyber = new int[]{
-            Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"), Color.parseColor("#A855F7"),
-            Color.parseColor("#FF007F"), Color.parseColor("#FFD700"), Color.parseColor("#00F5D4")
+            Color.parseColor("#FF0055"), Color.parseColor("#00F5D4"), Color.parseColor("#FFD700"),
+            Color.parseColor("#A855F7"), Color.parseColor("#38BDF8"), Color.parseColor("#22C55E"), Color.parseColor("#FF0055")
         };
         private final int[] palChoco = new int[]{
-            Color.parseColor("#F6C95E"), Color.parseColor("#FF8A3D"), Color.parseColor("#F472B6"),
-            Color.parseColor("#FDE68A"), Color.parseColor("#F6C95E")
+            Color.parseColor("#FFD700"), Color.parseColor("#FF6B00"), Color.parseColor("#FF2E93"),
+            Color.parseColor("#FFF2A6"), Color.parseColor("#FFD700")
         };
         private final int[] palEmerald = new int[]{
-            Color.parseColor("#00FF9D"), Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"),
-            Color.parseColor("#10B981"), Color.parseColor("#00FF9D")
+            Color.parseColor("#00FF88"), Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"),
+            Color.parseColor("#FACC15"), Color.parseColor("#00FF88")
+        };
+        private final int[] palSpark = new int[]{
+            Color.TRANSPARENT, Color.TRANSPARENT, Color.parseColor("#88FFFFFF"),
+            Color.WHITE, Color.parseColor("#88FFFFFF"), Color.TRANSPARENT, Color.TRANSPARENT
         };
 
         private final Runnable ticker = new Runnable() {
@@ -405,70 +410,53 @@ public class ThemeMorphEngine {
                 if (!ticking || !isAttachedToWindow()) return;
                 if (hasFocus && getVisibility() == VISIBLE && !IS_USER_SCROLLING) {
                     int spdEq = ConfigStore.getLightSpeedEq(getContext());
-                    float spd = Math.max(0.20f, (spdEq + 70f) / 130f);
-                    phase = (phase + 3.2f * spd) % 360f;
+                    float spd = Math.max(0.35f, (spdEq + 75f) / 95f);
+                    phase = (phase + 7.2f * spd) % 360f;
                     invalidate();
                 }
-                tickHandler.postDelayed(this, hasFocus ? 64L : 400L);
+                tickHandler.postDelayed(this, hasFocus ? 32L : 350L);
             }
         };
 
         public DynamicRimLightsView(Context c) {
             super(c);
             this.density = c.getResources().getDisplayMetrics().density;
-            glowPaint.setStyle(Paint.Style.STROKE);
-            corePaint.setStyle(Paint.Style.STROKE);
-            setClickable(false);
-            setFocusable(false);
+            glowPaint.setStyle(Paint.Style.STROKE); corePaint.setStyle(Paint.Style.STROKE); sparkPaint.setStyle(Paint.Style.STROKE);
+            setClickable(false); setFocusable(false);
         }
 
-        @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
-            super.onWindowFocusChanged(hasWindowFocus);
-            hasFocus = hasWindowFocus;
-        }
-
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            ticking = true; hasFocus = true;
-            tickHandler.removeCallbacks(ticker);
-            tickHandler.post(ticker);
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            ticking = false;
-            tickHandler.removeCallbacks(ticker);
-            super.onDetachedFromWindow();
-        }
+        @Override public void onWindowFocusChanged(boolean hasWindowFocus) { super.onWindowFocusChanged(hasWindowFocus); hasFocus = hasWindowFocus; }
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); ticking = true; hasFocus = true; tickHandler.removeCallbacks(ticker); tickHandler.post(ticker); }
+        @Override protected void onDetachedFromWindow() { ticking = false; tickHandler.removeCallbacks(ticker); super.onDetachedFromWindow(); }
 
         @Override protected void onDraw(Canvas canvas) {
-            int w = getWidth(), h = getHeight();
-            int mode = ConfigStore.getLightingMode(getContext());
-            float intensity = ConfigStore.getLightingIntensityPct(getContext()) / 100f;
-            if (w <= 0 || h <= 0 || mode == 4 || intensity <= 0.02f) return;
+            int w = getWidth(), h = getHeight(), mode = ConfigStore.getLightingMode(getContext());
+            float intensity = Math.max(0.25f, ConfigStore.getLightingIntensityPct(getContext()) / 100f);
+            if (w <= 0 || h <= 0 || mode == 4) return;
 
             int[] pal = (mode == 3) ? palChoco : ((mode == 2) ? palEmerald : palCyber);
             if (sweepShader == null || w != lastW || h != lastH || mode != lastMode) {
                 lastW = w; lastH = h; lastMode = mode;
                 sweepShader = new SweepGradient(w / 2f, h / 2f, pal, null);
-                glowPaint.setShader(sweepShader);
-                corePaint.setShader(sweepShader);
+                sparkShader = new SweepGradient(w / 2f, h / 2f, palSpark, null);
+                glowPaint.setShader(sweepShader); corePaint.setShader(sweepShader); sparkPaint.setShader(sparkShader);
             }
 
-            float tubeDp = ConfigStore.getTubeWidthDp(getContext());
-            float pulse = (mode == 3) ? (0.65f + 0.35f * (float) Math.sin(Math.toRadians(phase * 2.0))) : 1.0f;
-            rotMatrix.setRotate(phase, w / 2f, h / 2f);
-            sweepShader.setLocalMatrix(rotMatrix);
+            float tubeDp = Math.max(3f, ConfigStore.getTubeWidthDp(getContext()));
+            float strobe = (mode == 0) ? (0.72f + 0.28f * (float) Math.sin(Math.toRadians(phase * 4.0)))
+                         : ((mode == 3) ? (0.68f + 0.32f * (float) Math.sin(Math.toRadians(phase * 2.5))) : 1.0f);
+            rotMatrix.setRotate(phase, w / 2f, h / 2f); sweepShader.setLocalMatrix(rotMatrix);
+            sparkMatrix.setRotate((360f - (phase * 1.6f % 360f)), w / 2f, h / 2f); sparkShader.setLocalMatrix(sparkMatrix);
 
-            float pad = (tubeDp + 1.5f) * density;
-            float rad = 16f * density;
-
-            glowPaint.setStrokeWidth((tubeDp * 2.5f) * density);
-            glowPaint.setAlpha(Math.round(82f * intensity * pulse));
+            float pad = (tubeDp + 1.2f) * density, rad = 16f * density;
+            glowPaint.setStrokeWidth((tubeDp * 3.0f) * density); glowPaint.setAlpha(Math.min(255, Math.round(135f * intensity * strobe)));
             canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, glowPaint);
 
-            corePaint.setStrokeWidth(tubeDp * density);
-            corePaint.setAlpha(Math.round(235f * intensity * pulse));
+            corePaint.setStrokeWidth((tubeDp * 1.15f) * density); corePaint.setAlpha(Math.min(255, Math.round(250f * intensity * strobe)));
             canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, corePaint);
+
+            sparkPaint.setStrokeWidth((tubeDp * 1.4f) * density); sparkPaint.setAlpha(Math.min(255, Math.round(235f * intensity)));
+            canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, sparkPaint);
         }
     }
 

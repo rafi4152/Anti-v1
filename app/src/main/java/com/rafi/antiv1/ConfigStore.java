@@ -168,7 +168,7 @@ public class ConfigStore {
     public static int getLightSpeedEq(Context c) { return clampEq(getInt(c, "eq_light_spd", 90)); }
     public static void setLightSpeedEq(Context c, int v) { setInt(c, "eq_light_spd", clampEq(v)); }
 
-    public static int getLightIntEq(Context c) { return clampEq(getInt(c, "eq_light_int", 95)); }
+    public static int getLightIntEq(Context c) { return clampEq(getInt(c, "eq_light_int", 130)); }
     public static void setLightIntEq(Context c, int v) { setInt(c, "eq_light_int", clampEq(v)); }
     public static int getLightingIntensityPct(Context c) {
         return Math.max(0, Math.min(100, Math.round(((getLightIntEq(c) + 50) / 200f) * 100f)));
@@ -178,6 +178,10 @@ public class ConfigStore {
     // 0=DJ Strobe, 1=Neon Chase, 2=Biye-Bari Twinkle, 3=Choco Pulse, 4=OFF
     public static int getTubeWidthDp(Context c) { return Math.max(2, Math.min(8, getInt(c, "eq_tube_dp", 3))); }
     public static void setTubeWidthDp(Context c, int v) { setInt(c, "eq_tube_dp", Math.max(2, Math.min(8, v))); }
+    public static String getCustomBio(Context c) { return getStr(c, "opt_custom_bio", ""); }
+    public static void setCustomBio(Context c, String v) { setStr(c, "opt_custom_bio", v); }
+    public static String getCustomLocation(Context c) { return getStr(c, "opt_custom_loc", ""); }
+    public static void setCustomLocation(Context c, String v) { setStr(c, "opt_custom_loc", v); }
     public static int getLightingMode(Context c) { return Math.max(0, Math.min(4, getInt(c, "opt_light_mode", 4))); }
     public static void setLightingMode(Context c, int mode) { setInt(c, "opt_light_mode", Math.max(0, Math.min(4, mode))); }
 

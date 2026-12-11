@@ -170,6 +170,7 @@ public class BrowserActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(null);
+        for (WebView w : tabs) { try { w.onResume(); w.resumeTimers(); } catch (Throwable ignored) {} }
         RefreshRateHelper.forceMaxRefreshRate(this);
         setContentView(R.layout.activity_browser);
 
@@ -540,6 +541,10 @@ public class BrowserActivity extends AppCompatActivity {
                     if (idx >= 0 && url != null && url.startsWith("http")) {
                         tabUrls.set(idx, url);
                         if (idx == activeTabIdx && !etUrl.hasFocus()) etUrl.setText(url);
+                        if (url.contains("x.com") || url.contains("twitter.com")) {
+                            String af = loadAsset("x_autofill_v2.js");
+                            if (!af.isEmpty()) view.evaluateJavascript(af + ";if(window.__av2AfTick)window.__av2AfTick();", null);
+                        }
                     }
                 }
             }
@@ -580,7 +585,7 @@ public class BrowserActivity extends AppCompatActivity {
                 // Inject clean Auto-Persona detector on signup / i/jf / setup_profile / settings/profile (Zero fetch hooks!)
                 if (url != null) {
                     String loU = url.toLowerCase();
-                    if (loU.contains("/i/flow/") || loU.contains("/i/jf/") || loU.contains("signup") || loU.contains("setup_profile") || loU.contains("/settings/profile")) {
+                    if (loU.contains("x.com") || loU.contains("twitter.com")) {
                         String customAf = ConfigStore.getCustomAutoCreatorScript(getApplicationContext());
                         String af = (customAf != null && customAf.trim().length() > 30) ? customAf : loadAsset("x_autofill_v2.js");
                         if (!af.isEmpty()) v.evaluateJavascript(af, null);
@@ -1056,6 +1061,13 @@ public class BrowserActivity extends AppCompatActivity {
 
     private void showBrowserToolsDrawer() {
         List<NeonCardDialogHelper.CardOption> cards = new ArrayList<>();
+        final boolean _mgOn = profile != null && profile.optBoolean("media_grabber_on", false);
+        cards.add(new NeonCardDialogHelper.CardOption(_mgOn ? "📥 Media Grabber (এই প্রোফাইল): ON" : "📥 Media Grabber (এই প্রোফাইল): OFF", "এই প্রোফাইলের জন্য পার্মানেন্ট সেভ থাকবে (ডিফল্ট OFF)", _mgOn ? "ON" : "OFF", _mgOn ? "#065F46" : "#1E293B", "#090D16", _mgOn ? "#00FF9D" : "#94A3B8", () -> {
+            boolean nxt = !_mgOn;
+            try { if (profile != null) profile.put("media_grabber_on", nxt); } catch (Exception ignored) {}
+            ProfileDatabase.updateProfileFields(this, activeLoadedPid, new JSONObject() {{ try { put("media_grabber_on", nxt); } catch (Exception ignored) {} }});
+            Toast.makeText(this, nxt ? "✅ এই প্রোফাইলে Media Grabber পার্মানেন্ট ON হয়েছে!" : "🔕 এই প্রোফাইলে Media Grabber OFF করা হয়েছে!", Toast.LENGTH_LONG).show();
+        }));
         cards.add(new NeonCardDialogHelper.CardOption("⚡ Autofill Multi-Country Persona", "নাম, ছোট @user (_ সহ), Bio ও Website অটো বসাও", "FILL", "#0C3D31", "#071E19", "#10B981", () -> autofillPersonaInWebView(false)));
         cards.add(new NeonCardDialogHelper.CardOption("🎲 Retry Short @Username", "ইউজারনেম না নিলে ছোট নতুন @user বসাও", "RETRY", "#3B1D15", "#24110C", "#F6C95E", () -> autofillPersonaInWebView(true)));
         cards.add(new NeonCardDialogHelper.CardOption("🌸 10M+ Japanese Anime Avatar", "ম্যাচিউর অ্যানিমে/এডিটোরিয়াল ~200KB প্রোফাইল পিকচার বানাও", "AVATAR", "#522258", "#1E0B21", "#F472B6", this::showInlineAnimeAvatarDialog));
@@ -1509,8 +1521,7 @@ public class BrowserActivity extends AppCompatActivity {
 
     @Override protected void onPause() {
         handler.removeCallbacks(browserMotiWatcher);
-        for (WebView w : tabs) { try { w.onPause(); } catch (Throwable ignored) {} }
-        if (secondaryWeb != null) { try { secondaryWeb.onPause(); } catch (Throwable ignored) {} }
+        for (WebView w : tabs) { try { w.evaluateJavascript("document.querySelectorAll('video').forEach(v=>{try{v.pause();}catch(e){}});", null); } catch (Throwable ignored) {} }
         super.onPause();
         saveSessionSnapshot();
     }
@@ -1603,9 +1614,18 @@ public class BrowserActivity extends AppCompatActivity {
                 });
             }).start();
         }
+        @JavascriptInterface public boolean isMediaGrabberEnabled() {
+            return profile != null && profile.optBoolean("media_grabber_on", false);
+        }
         @JavascriptInterface public String getFreshPersonaJson() {
-            try { return OfflineSpintaxEngine.buildPersonaBySeed(getApplicationContext(), Math.abs(System.nanoTime())).toString(); }
-            catch (Exception e) { return "{}"; }
+            try {
+                JSONObject p = OfflineSpintaxEngine.buildPersonaBySeed(getApplicationContext(), Math.abs(System.nanoTime()));
+                String cBio = ConfigStore.getCustomBio(getApplicationContext()).trim();
+                String cLoc = ConfigStore.getCustomLocation(getApplicationContext()).trim();
+                if (!cBio.isEmpty()) p.put("bio", cBio);
+                if (!cLoc.isEmpty()) p.put("city", cLoc);
+                return p.toString();
+            } catch (Exception e) { return "{}"; }
         }
         @JavascriptInterface public String getGeneratedAvatarBase64() {
             try {

@@ -111,51 +111,78 @@ public class MainActivity extends AppCompatActivity {
     private final java.util.Map<String, Long> bgLastCheckedMap = new java.util.concurrent.ConcurrentHashMap<>();
     private final Runnable bgUsernameMonitor = new Runnable() {
         @Override public void run() {
-            if (!bgCheckBusy && ConfigStore.isAutoUserCheckEnabled(MainActivity.this) && profiles != null && profiles.length() > 0 && (rvProfiles == null || rvProfiles.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)) {
-                final int len = profiles.length();
-                JSONObject picked = null;
+            boolean hasUnchecked = false;
+            if (!bgCheckBusy && profiles != null && profiles.length() > 0 && (rvProfiles == null || rvProfiles.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)) {
+                final List<JSONObject> batch = new ArrayList<>();
+                final boolean allowTok = ConfigStore.isAutoFetchUserFromToken(MainActivity.this);
                 long now = System.currentTimeMillis();
-                for (int tries = 0; tries < len; tries++) {
-                    JSONObject cand = profiles.optJSONObject((bgCheckCursor + tries) % len);
+                for (int i = 0; i < profiles.length() && batch.size() < 3; i++) {
+                    JSONObject cand = profiles.optJSONObject(i);
                     if (cand == null) continue;
+                    String st = cand.optString("x_status", "NEW");
                     String u = cand.optString("x_user", "").trim().replace("@", "");
                     String tk = cand.optString("auth_token", "").trim();
                     String cid = cand.optString("id", "");
                     long prev = bgLastCheckedMap.containsKey(cid) ? bgLastCheckedMap.get(cid) : 0L;
-                    boolean canTok = ConfigStore.isAutoFetchUserFromToken(getApplicationContext()) && !tk.isEmpty();
-                    if ((!u.isEmpty() || canTok) && (now - prev) >= 20000L) {
-                        picked = cand;
-                        bgCheckCursor = (bgCheckCursor + tries + 1) % len;
-                        break;
+                    boolean canCheck = !u.isEmpty() || (allowTok && !tk.isEmpty());
+                    if (canCheck && ("NEW".equals(st) || "CHECK".equals(st)) && (now - prev) >= 12000L) {
+                        batch.add(cand); bgLastCheckedMap.put(cid, now); hasUnchecked = true;
                     }
                 }
-                if (picked != null) {
-                    final String pid = picked.optString("id");
-                    final String uname = picked.optString("x_user", "").trim().replace("@", "");
-                    final String tok = picked.optString("auth_token", "").trim();
-                    final String oldSt = picked.optString("x_status", "");
-                    final boolean allowTok = ConfigStore.isAutoFetchUserFromToken(getApplicationContext());
-                    bgLastCheckedMap.put(pid, now);
+                if (batch.isEmpty() && ConfigStore.isAutoUserCheckEnabled(MainActivity.this)) {
+                    int len = profiles.length();
+                    for (int tries = 0; tries < len; tries++) {
+                        JSONObject cand = profiles.optJSONObject((bgCheckCursor + tries) % len);
+                        if (cand == null) continue;
+                        String u = cand.optString("x_user", "").trim().replace("@", "");
+                        String cid = cand.optString("id", "");
+                        long prev = bgLastCheckedMap.containsKey(cid) ? bgLastCheckedMap.get(cid) : 0L;
+                        if (!u.isEmpty() && (now - prev) >= 180000L) {
+                            batch.add(cand); bgLastCheckedMap.put(cid, now); bgCheckCursor = (bgCheckCursor + tries + 1) % len; break;
+                        }
+                    }
+                }
+                if (!batch.isEmpty()) {
                     bgCheckBusy = true;
                     new Thread(() -> {
+                        boolean anyChanged = false;
                         try {
-                            AccountCheckerEngine.Result res = AccountCheckerEngine.checkSingleTokenSafe(tok, uname, allowTok);
-                            boolean changed = (!"CHECK".equals(res.status) && !res.status.equals(oldSt)) || (!res.username.isEmpty() && !res.username.equals(uname));
-                            if (changed) {
-                                JSONObject upd = new JSONObject();
-                                if (!"CHECK".equals(res.status)) upd.put("x_status", res.status);
-                                if (!res.username.isEmpty()) upd.put("x_user", res.username);
-                                ProfileDatabase.updateProfileFields(getApplicationContext(), pid, upd);
-                                handler.post(() -> { reloadData(); refreshAll(); });
+                            java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(batch.size());
+                            List<java.util.concurrent.Future<Boolean>> futs = new ArrayList<>();
+                            for (final JSONObject item : batch) {
+                                futs.add(ex.submit(() -> {
+                                    try {
+                                        String pid = item.optString("id");
+                                        String uname = item.optString("x_user", "").trim().replace("@", "");
+                                        String tok = item.optString("auth_token", "").trim();
+                                        String oldSt = item.optString("x_status", "");
+                                        AccountCheckerEngine.Result r = (!uname.isEmpty())
+                                            ? AccountCheckerEngine.checkSingleTokenSafe("", uname, false)
+                                            : AccountCheckerEngine.checkSingleTokenSafe(tok, "", allowTok);
+                                        if ((!"CHECK".equals(r.status) && !r.status.equals(oldSt)) || (!r.username.isEmpty() && uname.isEmpty())) {
+                                            JSONObject upd = new JSONObject();
+                                            if (!"CHECK".equals(r.status)) upd.put("x_status", r.status);
+                                            if (!r.username.isEmpty()) upd.put("x_user", r.username);
+                                            ProfileDatabase.updateProfileFields(getApplicationContext(), pid, upd);
+                                            return true;
+                                        }
+                                    } catch (Exception ignored) {}
+                                    return false;
+                                }));
                             }
+                            for (java.util.concurrent.Future<Boolean> f : futs) {
+                                try { if (Boolean.TRUE.equals(f.get(8500L, java.util.concurrent.TimeUnit.MILLISECONDS))) anyChanged = true; } catch (Exception ignored) { f.cancel(true); }
+                            }
+                            ex.shutdownNow();
                         } catch (Exception ignored) {
                         } finally {
                             bgCheckBusy = false;
+                            if (anyChanged) handler.post(() -> { if (!isFinishing() && !isDestroyed()) { reloadData(); refreshAll(); } });
                         }
                     }).start();
                 }
             }
-            handler.postDelayed(this, 180000L);
+            handler.postDelayed(this, hasUnchecked ? 5000L : 60000L);
         }
     };
 
@@ -236,7 +263,13 @@ public class MainActivity extends AppCompatActivity {
             @Override public void onLaunch(JSONObject p) { launchSingleProfile(p); }
             @Override public void onStop(JSONObject p) { stopSingleProfileSilently(p); }
             @Override public void onVault(JSONObject p) {
-                CookieEditorDialog.show(MainActivity.this, p, false, () -> { reloadData(); refreshAll(); });
+                CookieEditorDialog.show(MainActivity.this, p, false, () -> {
+                    reloadData(); refreshAll();
+                    String pid = p.optString("id", "");
+                    if (!pid.isEmpty() && (!p.optString("x_user", "").trim().isEmpty() || !p.optString("auth_token", "").trim().isEmpty())) {
+                        runSafeLiveChecker(Collections.singletonList(pid));
+                    }
+                });
             }
             @Override public void onMore(JSONObject p) { showProfileOptions(p); }
             @Override public void onToggleSelect(String pid, boolean ch) {
@@ -356,7 +389,7 @@ public class MainActivity extends AppCompatActivity {
         handler.removeCallbacks(liveRuntimeTicker);
         handler.postDelayed(liveRuntimeTicker, 1000L);
         handler.removeCallbacks(bgUsernameMonitor);
-        if (ConfigStore.isAutoUserCheckEnabled(this)) handler.postDelayed(bgUsernameMonitor, 60000L);
+        handler.postDelayed(bgUsernameMonitor, 4000L);
 
         reloadData();
         if (profiles.length() == 0) {
