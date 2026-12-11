@@ -65,6 +65,10 @@ import java.util.List;
 import java.util.Map;
 
 public class BrowserActivity extends AppCompatActivity {
+    private TextView catReactionBubble;
+    private long lastLiveToastMs = 0L;
+    private long lastCatReactMs = 0L;
+    private boolean deadAlertShown = false;
 
     public static final String ACTION_STOP_SLOT = "com.rafi.antiv1.ACTION_STOP_SLOT";
 
