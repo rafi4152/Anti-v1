@@ -1,0 +1,15 @@
+{
+  "version": "Anti-V1",
+  "top_10_sites": [
+    { "title": "📢 X Ads Manager", "sub": "ads.x.com", "url": "https://ads.x.com/", "color": "purple" },
+    { "title": "𝕏 Home Feed", "sub": "x.com/home", "url": "https://x.com/home", "color": "cyan" },
+    { "title": "👤 My X Profile", "sub": "x.com/i/profile", "url": "https://x.com/i/profile", "color": "emerald" },
+    { "title": "🔎 X Explore", "sub": "Trending & Viral", "url": "https://x.com/explore", "color": "gold" },
+    { "title": "🔔 Notifications", "sub": "Alerts & Mentions", "url": "https://x.com/notifications", "color": "pink" },
+    { "title": "💬 X Messages", "sub": "Direct Inbox", "url": "https://x.com/messages", "color": "blue" },
+    { "title": "⚙️ X Settings", "sub": "Account & Security", "url": "https://x.com/settings/account", "color": "cyan" },
+    { "title": "📝 X Signup Flow", "sub": "Create Fresh ID", "url": "https://x.com/i/flow/signup", "color": "emerald" },
+    { "title": "🔍 PixelScan Test", "sub": "Check Masking", "url": "https://pixelscan.net/", "color": "gold" },
+    { "title": "🛡️ BrowserScan", "sub": "Bot & Leak Score", "url": "https://www.browserscan.net/", "color": "purple" }
+  ]
+}

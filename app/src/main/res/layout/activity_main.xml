@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootMainFrame"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#140805">
+
+    <LinearLayout
+        android:id="@+id/rootMain"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:background="#140805">
+
+        <!-- Clean Single-Line Top Bar -->
+        <LinearLayout
+            android:id="@+id/topBarMain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:background="#240F0A">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvAppTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🍫 Anti V2"
+                    android:textColor="#FFF7ED"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold"
+                    android:singleLine="true" />
+
+                <TextView
+                    android:id="@+id/tvEngineBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="90Hz • Deep Choco • 90% Zoom"
+                    android:textColor="#F6C95E"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:singleLine="true" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnTopChoco"
+                android:layout_width="wrap_content"
+                android:layout_height="29dp"
+                android:minWidth="0dp"
+                android:text="🎨 UI"
+                android:textAllCaps="false"
+                android:textColor="#1A0B05"
+                android:textSize="9.8sp"
+                android:textStyle="bold"
+                android:paddingLeft="7dp"
+                android:paddingRight="7dp"
+                android:layout_marginRight="3dp"
+                android:background="@drawable/bg_btn_gold" />
+
+            <Button
+                android:id="@+id/btnTopEq"
+                android:layout_width="wrap_content"
+                android:layout_height="29dp"
+                android:minWidth="0dp"
+                android:text="✦ Pro"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="9.8sp"
+                android:textStyle="bold"
+                android:paddingLeft="7dp"
+                android:paddingRight="7dp"
+                android:layout_marginRight="3dp"
+                android:background="@drawable/bg_btn_purple" />
+
+            <LinearLayout
+                android:id="@+id/btnTopTrash"
+                android:layout_width="wrap_content"
+                android:layout_height="31dp"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:layout_marginRight="4dp"
+                android:background="@drawable/bg_btn_surface">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🗑️" android:textSize="10.5sp" />
+                <TextView android:id="@+id/tvTrashCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#FDA4AF" android:textSize="9.5sp" android:textStyle="bold" android:layout_marginLeft="2dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btnTopBulk"
+                android:layout_width="wrap_content"
+                android:layout_height="31dp"
+                android:gravity="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:background="@drawable/bg_btn_cyan">
+                <TextView android:id="@+id/tvBulkLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bulk" android:textColor="#1A0B05" android:textSize="10sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- TAB 0: PROFILES -->
+        <LinearLayout
+            android:id="@+id/viewProfiles"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:paddingTop="6dp">
+
+            <LinearLayout
+                android:id="@+id/statsStripMain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="7dp"
+                android:layout_marginBottom="6dp"
+                android:background="@drawable/bg_card_cyan">
+
+                <LinearLayout android:id="@+id/statTotal" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                    <TextView android:id="@+id/tvStatTotal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#F6C95E" android:textSize="13sp" android:textStyle="bold"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TOTAL" android:textColor="#DEC2B0" android:textSize="8.8sp" android:textStyle="bold"/>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/statRunning" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                    <TextView android:id="@+id/tvStatRunning" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0/10" android:textColor="#34D399" android:textSize="13sp" android:textStyle="bold"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ACTIVE" android:textColor="#DEC2B0" android:textSize="8.8sp" android:textStyle="bold"/>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/statLive" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                    <TextView android:id="@+id/tvStatLive" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#10B981" android:textSize="13sp" android:textStyle="bold"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LIVE" android:textColor="#DEC2B0" android:textSize="8.8sp" android:textStyle="bold"/>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/statBanned" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                    <TextView android:id="@+id/tvStatBanned" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#FB7185" android:textSize="13sp" android:textStyle="bold"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DEAD" android:textColor="#DEC2B0" android:textSize="8.8sp" android:textStyle="bold"/>
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/bulkActionBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone"
+                android:layout_marginBottom="6dp">
+
+                <Button android:id="@+id/btnSelectAll" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="0.95" android:text="☑ All" android:textAllCaps="false" android:textColor="#FFF" android:textSize="9.5sp" android:layout_marginRight="3dp" android:background="@drawable/bg_btn_surface"/>
+                <Button android:id="@+id/btnBulkImport" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="0.95" android:text="📥 Imp" android:textAllCaps="false" android:textColor="#FFF" android:textSize="9.5sp" android:layout_marginRight="3dp" android:background="@drawable/bg_btn_surface"/>
+                <Button android:id="@+id/btnBulkExport" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="0.95" android:text="📤 Exp" android:textAllCaps="false" android:textColor="#FFF" android:textSize="9.5sp" android:layout_marginRight="3dp" android:background="@drawable/bg_btn_surface"/>
+                <Button android:id="@+id/btnBulkLaunch10" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="0.95" android:text="🚀 Run" android:textAllCaps="false" android:textColor="#1A0B05" android:textSize="9.5sp" android:textStyle="bold" android:layout_marginRight="3dp" android:background="@drawable/bg_btn_primary"/>
+                <Button android:id="@+id/btnBulkHub" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1.35" android:text="⚡ বাল্ক (0)" android:textAllCaps="false" android:textColor="#1A0B05" android:textSize="9.5sp" android:textStyle="bold" android:background="@drawable/bg_btn_gold"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/searchBarBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="5dp"
+                android:layout_marginBottom="6dp"
+                android:background="@drawable/bg_card_obsidian">
+
+                <EditText
+                    android:id="@+id/etSearch"
+                    android:layout_width="0dp"
+                    android:layout_height="33dp"
+                    android:layout_weight="1"
+                    android:hint="🔍 @user, নাম বা FP-ID..."
+                    android:textColor="#FFF7ED"
+                    android:textColorHint="#C8A998"
+                    android:textSize="11.5sp"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="8dp"
+                    android:singleLine="true"
+                    android:background="@drawable/bg_input_dark" />
+
+                <Button android:id="@+id/btnFolderOrganize" android:layout_width="33dp" android:layout_height="33dp" android:text="🗂️" android:textSize="11.5sp" android:layout_marginLeft="4dp" android:background="@drawable/bg_btn_surface" />
+                <Button android:id="@+id/btnFolderManager" android:layout_width="33dp" android:layout_height="33dp" android:text="📁" android:textSize="11.5sp" android:layout_marginLeft="4dp" android:background="@drawable/bg_btn_surface" />
+                <Button android:id="@+id/btnQuickRun10" android:layout_width="wrap_content" android:layout_height="33dp" android:text="⏹ All Off" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="10.2sp" android:textStyle="bold" android:paddingLeft="9dp" android:paddingRight="9dp" android:layout_marginLeft="4dp" android:background="@drawable/bg_btn_danger" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:layout_marginBottom="6dp">
+                <LinearLayout android:id="@+id/folderStrip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                android:id="@+id/swipeRefresh"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvProfiles"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingBottom="14dp" />
+            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        </LinearLayout>
+
+        <!-- TAB 1: 50,000+ MOTIVATION -->
+        <ScrollView android:id="@+id/viewMotivation" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone">
+            <LinearLayout android:id="@+id/motivationContainer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="10dp" />
+        </ScrollView>
+
+        <!-- TAB 2: CONTROL HUB -->
+        <ScrollView android:id="@+id/viewControlHub" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone">
+            <LinearLayout android:id="@+id/controlHubContainer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="10dp" />
+        </ScrollView>
+
+        <!-- Bottom Nav -->
+        <LinearLayout
+            android:id="@+id/bottomBarMain"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:background="#240F0A">
+
+            <Button android:id="@+id/navProfiles" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:text="🍫 Profiles" android:textAllCaps="false" android:textColor="#FFF7ED" android:textSize="11sp" android:textStyle="bold" android:background="@drawable/bg_btn_surface" />
+            <Button android:id="@+id/navMotivation" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:text="🔥 50K Fire" android:textAllCaps="false" android:textColor="#FFF7ED" android:textSize="11sp" android:textStyle="bold" android:layout_marginLeft="5dp" android:background="@android:color/transparent" />
+            <ImageButton android:id="@+id/fabCreate" android:layout_width="44dp" android:layout_height="40dp" android:src="@drawable/ic_add" android:layout_marginLeft="6dp" android:layout_marginRight="6dp" android:background="@drawable/bg_btn_gold" />
+            <Button android:id="@+id/navControlHub" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1.1" android:text="🎛️ Studio" android:textAllCaps="false" android:textColor="#FFF7ED" android:textSize="11sp" android:textStyle="bold" android:background="@android:color/transparent" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout android:id="@+id/djCornerFrameMain" android:layout_width="match_parent" android:layout_height="match_parent" android:clickable="false" android:focusable="false" />
+</FrameLayout>
