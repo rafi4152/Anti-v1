@@ -341,4 +341,26 @@ public class AnimeAvatarGenerator {
         MediaScannerConnection.scanFile(c, new String[]{out.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
         return out;
     }
+
+    private static final java.util.concurrent.atomic.AtomicLong SEED_COUNTER = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+
+    public static long nextGuaranteedUniqueSeed() {
+        return Math.abs((SEED_COUNTER.incrementAndGet() * 0x9E3779B97F4A7C15L) ^ System.nanoTime()) + 1L;
+    }
+
+    public static Bitmap generateStudioMedia(long seed, int tpl, int sceneOrMode, String label) {
+        boolean postMode = (tpl >= 6);
+        return generateMatureAnimeAvatar(seed, tpl, sceneOrMode, label, postMode, postMode ? label : "");
+    }
+
+    public static String bitmapToBase64Jpeg(Bitmap bmp) {
+        if (bmp == null) return "";
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos);
+            return android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Throwable e) {
+            return "";
+        }
+    }
 }

@@ -990,7 +990,7 @@ public class BrowserActivity extends AppCompatActivity {
                 String[] tapNotes = {"Nice tap! ✨", "Darun kaj! 🔥", "Keep going! 💪", "Sharp move! ⚡", "Safe & clean! 🛡️"};
                 String[] scrNotes = {"Smooth scroll~ 🐾", "Watching feed 👀", "Focus mode! 🎯"};
                 int idx = (int) ((now / 137L) % (isScroll ? scrFaces.length : tapFaces.length));
-                floatingOrb.setText(isScroll ? scrFaces[idx] : tapFaces[idx]);
+                floatingOrb.invalidate();
                 floatingOrb.animate().scaleX(1.12f).scaleY(1.12f).setDuration(90)
                     .withEndAction(() -> floatingOrb.animate().scaleX(1f).scaleY(1f).setDuration(110).start()).start();
 
@@ -1028,7 +1028,7 @@ public class BrowserActivity extends AppCompatActivity {
     private void showStrictDeadWarningDialog(String uname) {
         if (deadAlertShown || isFinishing() || isDestroyed()) return;
         deadAlertShown = true;
-        if (floatingOrb != null) floatingOrb.setText("🙀");
+        if (floatingOrb != null) { floatingOrb.invalidate(); floatingOrb.animate().rotation(14f).setDuration(90).withEndAction(() -> floatingOrb.animate().rotation(0f).setDuration(90).start()).start(); }
         HapticEngine.play(this, HapticEngine.PATTERN_SUSPENDED);
         try {
             new AlertDialog.Builder(this)

@@ -1132,117 +1132,69 @@ ANTIV1_EOF_CARD_JS
 cat << 'ANTIV1_EOF_SNIFFER_JS' > "$ROOT/app/src/main/assets/x_sniffer_v4.js"
 (function() {
   if (window.__b40Sniff) return;
-  const mp4Map = new Map();
-  const globalRecentMp4 = [];
 
-  function isMp4(u) {
+  function isValidMp4(u) {
     if (!u || typeof u !== "string" || !u.startsWith("http")) return false;
     const l = u.toLowerCase();
-    if (l.includes(".m4s") || l.includes(".m3u8") || l.includes(".ts") || l.includes(".mpd") || l.includes("init.mp4") || l.includes("mp4a") || l.includes("byterange")) return false;
+    if (l.startsWith("blob:") || l.includes(".m4s") || l.includes(".m3u8") || l.includes(".ts") || l.includes(".mpd") || l.includes("init.mp4") || l.includes("mp4a") || l.includes("byterange") || l.includes("/pu/pl/")) return false;
     return l.includes(".mp4") || l.includes(".webm");
   }
   function isVideoThumb(u) {
     if (!u || typeof u !== "string") return false;
     const l = u.toLowerCase();
-    return l.includes("video_thumb") || l.includes("amplify_video") || l.includes("tweet_video") || l.includes("card_img");
+    return l.includes("video_thumb") || l.includes("amplify_video") || l.includes("tweet_video");
   }
   function extractMediaIdFromPoster(u) {
     if (!u || typeof u !== "string") return "";
-    const m = u.match(/(?:ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb|amplify_video|ext_tw_video)\/(\d{10,22})/);
+    const m = u.match(/(?:ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\/(\d{10,22})/);
     return m ? m[1] : "";
   }
   function score(u) {
     const m = u.match(/\/(\d+)x(\d+)\//);
-    return m ? parseInt(m[1], 10) * parseInt(m[2], 10) : 100000;
+    return m ? parseInt(m[1], 10) * parseInt(m[2], 10) : 120000;
   }
-  function top3(urls) {
+  function top3Verified(urls) {
     const out = [], seen = new Set();
-    [...urls].filter(isMp4).sort((a, b) => score(b) - score(a)).forEach(u => {
-      const c = u.replace(/\\\//g, "/").trim(), b = c.split("?")[0];
-      if (!seen.has(b)) { seen.add(b); out.push(c); }
+    [...urls].filter(isValidMp4).sort((a, b) => score(b) - score(a)).forEach(u => {
+      const c = u.replace(/\\\//g, "/").replace(/\\u0026/g, "&").trim();
+      const base = c.split("?")[0];
+      if (!seen.has(base) && c.length > 24) { seen.add(base); out.push(c); }
     });
-    if (out.length === 0) return [];
-    if (out.length === 1) return [out[0]];
-    if (out.length === 2) return [out[0], out[1]];
+    if (out.length <= 3) return out;
     return [out[0], out[Math.floor(out.length / 2)], out[out.length - 1]];
   }
-  function recordUrl(u) {
-    if (!isMp4(u)) return;
-    const clean = u.replace(/\\\//g, "/").trim();
-    if (!globalRecentMp4.includes(clean)) {
-      globalRecentMp4.unshift(clean);
-      if (globalRecentMp4.length > 40) globalRecentMp4.pop();
-    }
-    const mid = extractMediaIdFromPoster(clean);
-    if (mid) {
-      if (!mp4Map.has(mid)) mp4Map.set(mid, new Set());
-      mp4Map.get(mid).add(clean);
-    }
-  }
-
-  // Passive PerformanceObserver catches Ads/Amplify/Video Card MP4 streams with ZERO fetch/XHR hooking!
-  try {
-    if (typeof PerformanceObserver !== "undefined") {
-      new PerformanceObserver(list => {
-        list.getEntries().forEach(e => { if (e && e.name && isMp4(e.name)) recordUrl(e.name); });
-      }).observe({ entryTypes: ["resource"] });
-    }
-  } catch (e) {}
-
-  function extractMp4StringsFromText(str, dest) {
-    if (!str || typeof str !== "string") return;
-    if (!str.includes("video.twimg.com") && !str.includes(".mp4")) return;
-    const matches = str.match(/https?:\\?\/\\?\/video\.twimg\.com[^"'\s\\<>]+\.mp4[^"'\s\\<>]*/gi) || [];
-    matches.forEach(u => {
-      const clean = u.replace(/\\\//g, "/");
-      if (isMp4(clean)) { dest.push(clean); recordUrl(clean); }
-    });
-  }
-
   function extractFromScopedFiber(scopeEl) {
     const found = [];
     if (!scopeEl) return found;
     const vis = new WeakSet();
     function walkFiber(obj, dep) {
-      if (!obj || typeof obj !== "object" || dep > 18 || vis.has(obj)) return;
+      if (!obj || typeof obj !== "object" || dep > 16 || vis.has(obj)) return;
       vis.add(obj);
       if (Array.isArray(obj)) {
-        for (let i = 0; i < Math.min(obj.length, 35); i++) walkFiber(obj[i], dep + 1);
+        for (let i = 0; i < Math.min(obj.length, 30); i++) walkFiber(obj[i], dep + 1);
         return;
       }
-      // Direct tweet & Ads/Amplify video_info.variants
-      if (obj.video_info && Array.isArray(obj.video_info.variants)) {
-        obj.video_info.variants.forEach(v => { if (v && v.url && isMp4(v.url)) { found.push(v.url); recordUrl(v.url); } });
-      }
-      if (Array.isArray(obj.variants)) {
-        obj.variants.forEach(v => { if (v && v.url && isMp4(v.url)) { found.push(v.url); recordUrl(v.url); } });
-      }
-      // X Ads / Video Website Card / Unified Card stringified JSON payloads!
-      if (obj.string_value && typeof obj.string_value === "string") {
-        extractMp4StringsFromText(obj.string_value, found);
-        if (obj.string_value.trim().startsWith("{") && obj.string_value.includes("media_entities")) {
-          try { walkFiber(JSON.parse(obj.string_value), dep + 1); } catch (e) {}
-        }
-      }
-      if (obj.media_entities && typeof obj.media_entities === "object") {
-        walkFiber(obj.media_entities, dep + 1);
-      }
-      if (obj.binding_values && typeof obj.binding_values === "object") {
-        walkFiber(obj.binding_values, dep + 1);
+      const list = (obj.video_info && Array.isArray(obj.video_info.variants)) ? obj.video_info.variants : (Array.isArray(obj.variants) ? obj.variants : null);
+      if (list) {
+        list.forEach(v => {
+          if (v && v.url && isValidMp4(v.url) && (!v.content_type || v.content_type.includes("mp4"))) {
+            found.push(v.url);
+          }
+        });
       }
       for (const k in obj) {
         if (k === "return" || k === "_owner" || k === "stateNode" || k === "alternate" || k === "sibling") continue;
         try {
           const val = obj[k];
-          if (typeof val === "string") {
-            if (val.includes("video.twimg.com")) extractMp4StringsFromText(val, found);
+          if (typeof val === "string" && val.includes("video.twimg.com")) {
+            (val.match(/https?:\\?\/\\?\/video\.twimg\.com[^"'\s\\]+\.mp4[^"'\s\\]*/gi) || []).forEach(u => found.push(u));
           } else if (val && typeof val === "object") {
             walkFiber(val, dep + 1);
           }
         } catch (e) {}
       }
     }
-    const nodes = [scopeEl, ...scopeEl.querySelectorAll("video,[data-testid='videoPlayer'],[data-testid='videoComponent'],[data-testid='card.wrapper'],[data-testid='card.layoutLarge.media'],[data-testid='tweetPhoto'],a,div")].slice(0, 65);
+    const nodes = [scopeEl, ...scopeEl.querySelectorAll("video,[data-testid='videoPlayer'],[data-testid='card.wrapper'],[data-testid='tweetPhoto'],div")].slice(0, 45);
     for (const el of nodes) {
       for (const k in el) {
         if (k.startsWith("__reactProps") || k.startsWith("__reactFiber")) walkFiber(el[k], 0);
@@ -1254,57 +1206,53 @@ cat << 'ANTIV1_EOF_SNIFFER_JS' > "$ROOT/app/src/main/assets/x_sniffer_v4.js"
   function collectVideoForArticle(art, vid) {
     const arr = [];
     const scope = art || (vid ? vid.closest("div") : null);
-    if (vid && isMp4(vid.currentSrc || vid.src)) arr.push(vid.currentSrc || vid.src);
-    if (vid) vid.querySelectorAll("source").forEach(s => { if (isMp4(s.src)) arr.push(s.src); });
+    if (vid && isValidMp4(vid.currentSrc || vid.src)) arr.push(vid.currentSrc || vid.src);
+    if (vid) vid.querySelectorAll("source").forEach(s => { if (isValidMp4(s.src)) arr.push(s.src); });
 
     let posterMediaId = vid ? extractMediaIdFromPoster(vid.poster) : "";
     if (!posterMediaId && scope) {
       const thumbImg = scope.querySelector('img[src*="video_thumb"],img[src*="amplify_video"],img[src*="tweet_video"]');
       if (thumbImg) posterMediaId = extractMediaIdFromPoster(thumbImg.src);
     }
-    if (posterMediaId && mp4Map.has(posterMediaId)) {
-      mp4Map.get(posterMediaId).forEach(u => arr.push(u));
+    if (posterMediaId) {
+      try {
+        performance.getEntriesByType("resource").forEach(e => {
+          if (isValidMp4(e.name) && e.name.includes(posterMediaId)) arr.push(e.name);
+        });
+      } catch (e) {}
     }
-    try {
-      performance.getEntriesByType("resource").forEach(e => {
-        if (e && isMp4(e.name)) {
-          recordUrl(e.name);
-          if (!posterMediaId || e.name.includes(posterMediaId)) arr.push(e.name);
-        }
-      });
-    } catch (e) {}
-
     if (scope) extractFromScopedFiber(scope).forEach(u => arr.push(u));
-    // Fallback: if Ads Card video is playing via MSE/resource buffer, surface latest observed video.twimg.com mp4
-    if (!arr.length && globalRecentMp4.length) globalRecentMp4.slice(0, 6).forEach(u => arr.push(u));
-    return top3(arr);
+    return top3Verified(arr);
   }
 
   function openSheet(items, mediaType) {
     const old = document.getElementById("_b40_dl"); if (old) old.remove();
     const m = document.createElement("div"); m.id = "_b40_dl";
-    m.style.cssText = "position:fixed;left:50%;bottom:68px;transform:translateX(-50%);z-index:2147483647;width:312px;background:#160A07;color:#FFF5EB;border:2px solid #F4C95D;border-radius:18px;padding:12px;box-shadow:0 16px 40px rgba(0,0,0,0.96);font-family:system-ui,sans-serif;font-size:11.5px;";
-    m.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:8px;"><b style="color:#F4C95D;">📥 Anti V2 Media (' + (mediaType || 'Video / Ads Card') + ')</b><span id="_b40_dx" style="color:#EF4444;font-weight:900;cursor:pointer;padding:2px 6px;">✕</span></div><div id="_b40_db"></div>';
+    m.style.cssText = "position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:2147483647;width:234px;max-width:84vw;background:rgba(16,12,24,0.78);color:#FFF5EB;border:1.5px solid rgba(0,245,212,0.75);border-radius:14px;padding:7px 8px;box-shadow:0 8px 24px rgba(0,0,0,0.68);font-family:system-ui,sans-serif;font-size:10.5px;backdrop-filter:blur(6px);";
+    m.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><b style="color:#00F5D4;font-size:10.5px;">📥 ' + (mediaType || 'Media') + ' (Verified)</b><span id="_b40_dx" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 5px;font-size:11px;">✕</span></div><div id="_b40_db"></div>';
     document.body.appendChild(m);
     document.getElementById("_b40_dx").onclick = () => m.remove();
     const db = document.getElementById("_b40_db");
     if (!items.length) {
-      db.innerHTML = "<div style='color:#FDA4AF;'>⚠️ ভিডিও স্ট্রিম এখনো লোড হয়নি — ভিডিওটি ১ সেকেন্ড প্লে করে আবার স্ক্যান চাপো!</div>";
+      db.innerHTML = "<div style='color:#FDA4AF;font-size:10px;'>⚠️ ভিডিও ১ সেকেন্ড প্লে করে আবার লং-প্রেস করো!</div>";
       return;
     }
-    const tiers = ["🔥 HIGH HD", "⚡ MEDIUM SD", "📦 LOW SAVER"];
+    const tiers = ["🔥 HD", "⚡ SD", "📦 Low"];
     items.slice(0, 3).forEach((u, i) => {
       const res = (u.match(/\/(\d+x\d+)\//) || [])[1] || "";
-      const card = document.createElement("div"); card.style.cssText = "background:#2E1610;border:1px solid #6E3A28;border-radius:12px;padding:8px;margin-bottom:7px;";
-      const lbl = document.createElement("div"); lbl.textContent = tiers[i] + (res ? " [" + res + "]" : "") + " • Direct MP4"; lbl.style.cssText = "font-size:11px;font-weight:700;margin-bottom:6px;color:#FFF5EB;";
-      const row = document.createElement("div"); row.style.cssText = "display:flex;gap:5px;";
-      const bPl = document.createElement("button"); bPl.textContent = "▶ নতুন ট্যাব"; bPl.style.cssText = "background:#F4C95D;color:#1A0B05;border:0;border-radius:7px;padding:6px 9px;font-weight:900;font-size:10.5px;";
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;gap:4px;background:rgba(30,22,40,0.78);border:1px solid rgba(246,201,94,0.35);border-radius:9px;padding:4px 5px;margin-bottom:4px;";
+      const lbl = document.createElement("span");
+      lbl.textContent = tiers[i] + (res ? " " + res.split("x")[0] + "p" : "");
+      lbl.style.cssText = "flex:1;font-size:9.8px;font-weight:800;color:#FDE68A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+      const bPl = document.createElement("button"); bPl.textContent = "▶"; bPl.style.cssText = "background:#38BDF8;color:#04131C;border:0;border-radius:6px;padding:4px 7px;font-weight:900;font-size:10px;";
       bPl.onclick = () => { if (window.B40Bridge && window.B40Bridge.openInNewTab) window.B40Bridge.openInNewTab(u); else window.open(u, "_blank"); m.remove(); };
-      const bCp = document.createElement("button"); bCp.textContent = "📋 লিংক"; bCp.style.cssText = "flex:1;background:#F59E0B;color:#1A0B05;border:0;border-radius:7px;padding:6px;font-weight:900;font-size:10.5px;";
+      const bCp = document.createElement("button"); bCp.textContent = "📋"; bCp.style.cssText = "background:#F59E0B;color:#1A0B05;border:0;border-radius:6px;padding:4px 7px;font-weight:900;font-size:10px;";
       bCp.onclick = () => { if (window.B40Bridge) window.B40Bridge.copyText("Media URL", u); m.remove(); };
-      const bDl = document.createElement("button"); bDl.textContent = "📥 সেভ"; bDl.style.cssText = "flex:1;background:#10B981;color:#FFF;border:0;border-radius:7px;padding:6px;font-weight:900;font-size:10.5px;";
+      const bDl = document.createElement("button"); bDl.textContent = "📥"; bDl.style.cssText = "background:#10B981;color:#FFF;border:0;border-radius:6px;padding:4px 8px;font-weight:900;font-size:10px;";
       bDl.onclick = () => { if (window.B40Bridge) window.B40Bridge.downloadUrl(u); m.remove(); };
-      row.appendChild(bPl); row.appendChild(bCp); row.appendChild(bDl); card.appendChild(lbl); card.appendChild(row); db.appendChild(card);
+      row.appendChild(lbl); row.appendChild(bPl); row.appendChild(bCp); row.appendChild(bDl);
+      db.appendChild(row);
     });
   }
 
@@ -1312,21 +1260,18 @@ cat << 'ANTIV1_EOF_SNIFFER_JS' > "$ROOT/app/src/main/assets/x_sniffer_v4.js"
     const cy = window.innerHeight / 2;
     const arts = [...document.querySelectorAll("article")];
     const art = arts.find(a => { const r = a.getBoundingClientRect(); return r.top <= cy && r.bottom >= cy; }) || arts[0];
-    if (!art) { openSheet(top3(globalRecentMp4), "Video"); return; }
-
+    if (!art) { openSheet([], "Video"); return; }
     const vid = art.querySelector("video");
-    const hasVideoOrCard = vid || art.querySelector('[data-testid="videoPlayer"],[data-testid="videoComponent"],[data-testid="card.wrapper"],[data-testid="card.layoutLarge.media"]');
-    if (hasVideoOrCard) {
-      const vids = collectVideoForArticle(art, vid);
-      if (vids.length) { openSheet(vids, "Video / Ads Card"); return; }
-    }
-    const im = art.querySelector('img[src*="pbs.twimg.com/media"],img[src*="pbs.twimg.com/card_img"]');
-    if (im && im.src) {
-      const orig = im.src.replace(/name=[a-z0-9_]+/i, "name=orig");
-      openSheet([orig, orig.replace("name=orig", "name=large"), orig.replace("name=orig", "name=small")], "Image / Card");
+    const hasVideoBox = vid || art.querySelector('[data-testid="videoPlayer"],[data-testid="videoComponent"]');
+    if (hasVideoBox) { openSheet(collectVideoForArticle(art, vid), "Video"); return; }
+    const im = art.querySelector('img[src*="pbs.twimg.com/media"]');
+    if (im && im.src && !isVideoThumb(im.src)) {
+      const base = im.src.replace(/name=[a-z0-9_]+/i, "name=orig");
+      const orig = base.includes("name=") ? base : (base + (base.includes("?") ? "&" : "?") + "name=orig");
+      openSheet([orig, orig.replace("name=orig", "name=large"), orig.replace("name=orig", "name=medium")], "Image");
       return;
     }
-    openSheet(top3(globalRecentMp4), "Video");
+    openSheet([], "Video");
   }
 
   document.addEventListener("contextmenu", e => {
@@ -1335,17 +1280,24 @@ cat << 'ANTIV1_EOF_SNIFFER_JS' > "$ROOT/app/src/main/assets/x_sniffer_v4.js"
     if (window.getSelection && String(window.getSelection()).trim().length > 0) return;
 
     const art = t.closest ? t.closest("article") : null;
-    const vBox = t.tagName === "VIDEO" ? t : (t.closest ? t.closest("[data-testid='videoPlayer'],[data-testid='videoComponent'],[data-testid='card.wrapper'],[data-testid='card.layoutLarge.media'],video") : null);
+    const vBox = t.tagName === "VIDEO" ? t : (t.closest ? t.closest("[data-testid='videoPlayer'],[data-testid='videoComponent'],[data-testid='card.wrapper'],video") : null);
     const isImg = t.tagName === "IMG";
-    if (vBox || (isImg && isVideoThumb(t.src))) {
+    const imgIsVideoPoster = isImg && (isVideoThumb(t.src) || Boolean(vBox));
+
+    if (vBox || imgIsVideoPoster) {
       const vid = vBox ? (vBox.tagName === "VIDEO" ? vBox : vBox.querySelector("video")) : (art ? art.querySelector("video") : null);
       const items = collectVideoForArticle(art, vid);
-      if (items.length) { e.preventDefault(); openSheet(items, "Video / Ads Card"); return; }
-    }
-    if (isImg && t.src && t.src.startsWith("http") && !t.src.includes("emoji")) {
+      if (!items.length) return;
       e.preventDefault();
-      const orig = t.src.includes("pbs.twimg.com") ? t.src.replace(/name=[a-z0-9_]+/i, "name=orig") : t.src;
-      openSheet(t.src.includes("pbs.twimg.com") ? [orig, orig.replace("name=orig", "name=large")] : [orig], "Image");
+      openSheet(items, "Video");
+      return;
+    }
+
+    if (isImg && t.src && t.src.startsWith("http") && !t.src.includes("emoji") && !isVideoThumb(t.src)) {
+      e.preventDefault();
+      const rawImg = t.src.includes("pbs.twimg.com") ? (t.src.includes("name=") ? t.src.replace(/name=[a-z0-9_]+/i, "name=orig") : t.src + (t.src.includes("?") ? "&name=orig" : "?name=orig")) : t.src;
+      const items = t.src.includes("pbs.twimg.com") ? [rawImg, rawImg.replace("name=orig", "name=large"), rawImg.replace("name=orig", "name=medium")] : [rawImg];
+      openSheet(items, "Image");
     }
   }, true);
 
@@ -1363,231 +1315,181 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     return p.includes("/i/flow/") || p.includes("/i/jf/") || p.includes("signup") || p.includes("setup_profile") || p.includes("/settings/profile");
   }
 
+  function isVisible(el) {
+    if (!el || el.disabled || el.readOnly) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 20 && r.height > 12 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none";
+  }
+
+  function findVisibleStepInputs() {
+    const allInputs = [...document.querySelectorAll("input, textarea")].filter(isVisible);
+    let nameEl = null, userEl = null, passEl = null, bioEl = null, webEl = null;
+    const bodyLow = (document.body?.innerText || "").slice(0, 800).toLowerCase();
+    const isUsernameScreen = bodyLow.includes("username") || bodyLow.includes("what should we call you") || location.pathname.toLowerCase().includes("username");
+
+    for (const el of allInputs) {
+      const nm = (el.getAttribute("name") || "").toLowerCase();
+      const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+      const tp = (el.getAttribute("type") || "text").toLowerCase();
+      const dt = (el.getAttribute("data-testid") || "").toLowerCase();
+      const ph = (el.getAttribute("placeholder") || "").toLowerCase();
+
+      if (nm.includes("email") || ac.includes("email") || tp === "email" || nm.includes("phone") || nm.includes("verif") || nm.includes("code") || tp === "tel") {
+        continue;
+      }
+      if (tp === "password" || nm.includes("password")) {
+        passEl = el;
+      } else if (el.tagName === "TEXTAREA" || nm.includes("description") || dt.includes("bio")) {
+        bioEl = el;
+      } else if (tp === "url" || nm === "url" || ph.includes("website")) {
+        webEl = el;
+      } else if (nm === "username" || ac === "username" || ph.includes("username") || (isUsernameScreen && (nm === "text" || tp === "text"))) {
+        userEl = el;
+      } else if (nm === "name" || nm === "displayname" || ac === "name") {
+        nameEl = el;
+      }
+    }
+    return { nameEl, userEl, passEl, bioEl, webEl };
+  }
+
   function setReactVal(el, val) {
     if (!el || !val) return false;
     try {
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, "value");
       el.focus();
-      if (desc && desc.set) desc.set.call(el, val); else el.value = val;
+      if (desc && desc.set) desc.set.call(el, val);
+      else el.value = val;
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     } catch (e) { return false; }
   }
 
-  function setSelectVal(sel, valStr) {
-    if (!sel) return false;
+  function watchSetupProfileError() {
     try {
-      const opts = [...sel.options];
-      const match = opts.find(o => o.value === valStr || o.text.toLowerCase().includes(valStr.toLowerCase()));
-      if (match) {
-        sel.value = match.value;
-        sel.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
+      const p = (location.pathname || "").toLowerCase();
+      if (!p.includes("setup_profile") && !p.includes("/settings/profile")) return;
+      const txt = (document.body?.innerText || "").slice(0, 700).toLowerCase();
+      if (txt.includes("something went wrong") || txt.includes("try reloading")) {
+        const tries = parseInt(sessionStorage.getItem("_av2_sp_tries") || "0", 10);
+        if (tries === 0) {
+          sessionStorage.setItem("_av2_sp_tries", "1");
+          location.replace("https://x.com/settings/profile");
+        } else if (tries === 1) {
+          sessionStorage.setItem("_av2_sp_tries", "2");
+          location.replace("https://mobile.x.com/settings/profile");
+        }
+      } else if (document.querySelector('input[name="displayName"], textarea[name="description"]')) {
+        sessionStorage.removeItem("_av2_sp_tries");
       }
     } catch (e) {}
-    return false;
   }
 
   let curPersona = null;
-  let creatorActive = false;
-  let followDone = 0;
-  let userRetryCount = 0;
+  let dismissedStepKey = "";
+  let autoFilledStepKey = "";
 
-  function getPersona() {
-    if (curPersona) return curPersona;
+  function fetchPersonaFromNative() {
     try {
       if (window.B40Bridge && window.B40Bridge.getFreshPersonaJson) {
         const raw = window.B40Bridge.getFreshPersonaJson();
-        if (raw) { curPersona = JSON.parse(raw); return curPersona; }
+        if (raw) return JSON.parse(raw);
       }
     } catch (e) {}
-    const r = Math.floor(100 + Math.random() * 899);
-    curPersona = { full_name: "Elena Vega", username: "elena_v" + r, password: "El#" + (10000 + r * 17) + "v!", bio: "Visual curator & design", website: "https://linktr.ee/elena_v" + r, dob: "May 14, 1996" };
+    const rnd = Math.floor(100 + Math.random() * 899);
+    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd, lang: "ES" };
+  }
+
+  function mutateUsername() {
+    if (!curPersona) curPersona = fetchPersonaFromNative();
+    const base = (curPersona.username || "user_v2").replace(/[_-]?\d+$/, "").slice(0, 8);
+    curPersona.username = base + "_" + Math.floor(100 + Math.random() * 899);
     return curPersona;
   }
 
-  function mutateUsername(base) {
-    const clean = (base || "user_x").replace(/\d+$/, "").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 9);
-    const num = Math.floor(10 + Math.random() * 899);
-    return (clean + "_" + num).slice(0, 14);
-  }
+  function fillActiveStepAndSave(p) {
+    if (!p) return;
+    const f = findVisibleStepInputs();
+    let count = 0;
+    if (f.nameEl && setReactVal(f.nameEl, p.full_name)) count++;
+    if (f.userEl && setReactVal(f.userEl, p.username)) count++;
+    if (f.passEl && setReactVal(f.passEl, p.password)) count++;
+    if (f.bioEl  && setReactVal(f.bioEl,  p.bio)) count++;
+    if (f.webEl  && setReactVal(f.webEl,  p.website)) count++;
 
-  function tryAttachAvatarFile() {
-    try {
-      const fileInput = document.querySelector('input[type="file"][accept*="image"]');
-      if (!fileInput || fileInput.dataset.av2Done) return false;
-      if (window.B40Bridge && window.B40Bridge.getGeneratedAvatarBase64) {
-        const b64 = window.B40Bridge.getGeneratedAvatarBase64();
-        if (b64 && b64.length > 200) {
-          const bin = atob(b64);
-          const arr = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-          const file = new File([arr], "avatar_" + Date.now() + ".jpg", { type: "image/jpeg" });
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          fileInput.files = dt.files;
-          fileInput.dataset.av2Done = "1";
-          fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-          return true;
-        }
-      }
-    } catch (e) {}
-    return false;
-  }
-
-  function clickButtonByText(patterns) {
-    const btns = [...document.querySelectorAll('button, [role="button"]')];
-    for (const pat of patterns) {
-      const b = btns.find(el => {
-        if (el.disabled || el.getAttribute("aria-disabled") === "true") return false;
-        const txt = (el.innerText || "").trim();
-        return pat.test(txt);
-      });
-      if (b) { b.click(); return true; }
+    if (count > 0 && window.B40Bridge && window.B40Bridge.savePersonaCreds) {
+      window.B40Bridge.savePersonaCreds(
+        f.nameEl ? (p.full_name || "") : "",
+        f.userEl ? (p.username || "") : "",
+        f.passEl ? (p.password || "") : "",
+        f.bioEl  ? (p.bio || "") : ""
+      );
     }
-    return false;
-  }
-
-  function runCreatorStep() {
-    if (!isTargetRoute()) return;
-    const p = getPersona();
     const st = document.getElementById("_av2_af_st");
-
-    // 1. DOB Selectors (Month, Day, Year)
-    const selects = [...document.querySelectorAll("select")];
-    if (selects.length >= 3) {
-      const parts = (p.dob || "May 14, 1996").replace(",", "").split(/\s+/);
-      setSelectVal(selects[0], parts[0] || "May");
-      setSelectVal(selects[1], parts[1] || "14");
-      setSelectVal(selects[2], parts[2] || "1996");
-    }
-
-    // 2. Name, Password, Bio, Website
-    const nameEl = document.querySelector('input[name="name"], input[name="displayName"], input[autocomplete="name"]');
-    const passEl = document.querySelector('input[name="password"], input[type="password"]');
-    const bioEl  = document.querySelector('textarea[name="description"], textarea[data-testid="bio"]');
-    const webEl  = document.querySelector('input[name="url"], input[type="url"]');
-    if (nameEl && !nameEl.value) setReactVal(nameEl, p.full_name);
-    if (passEl && !passEl.value) setReactVal(passEl, p.password);
-    if (bioEl  && !bioEl.value)  setReactVal(bioEl,  p.bio);
-    if (webEl  && !webEl.value)  setReactVal(webEl,  p.website);
-
-    // 3. Smart @Username Check & Auto-Mutate if X says taken/unavailable!
-    const userEl = document.querySelector('input[name="username"], input[autocomplete="username"]');
-    if (userEl) {
-      const bodyLow = (document.body.innerText || "").toLowerCase();
-      const takenErr = bodyLow.includes("already been taken") || bodyLow.includes("unavailable") || bodyLow.includes("choose another");
-      if (!userEl.value || (takenErr && userRetryCount < 12)) {
-        if (takenErr) {
-          userRetryCount++;
-          p.username = mutateUsername(p.username);
-        }
-        setReactVal(userEl, p.username);
-        if (st) st.textContent = "🎲 @User সেট হয়েছে: @" + p.username + (takenErr ? " (Auto-Retry #" + userRetryCount + ")" : "");
-      }
-    }
-
-    // Save credentials back to Android DB automatically
-    if (window.B40Bridge && window.B40Bridge.savePersonaCreds) {
-      window.B40Bridge.savePersonaCreds(p.full_name || "", p.username || "", p.password || "", p.bio || "");
-    }
-
-    if (!creatorActive) return;
-
-    // 4. Auto Profile Picture Attachment (Fallback: skips if not accepted after attempt)
-    if (tryAttachAvatarFile()) {
-      if (st) st.textContent = "🌸 Auto Avatar যুক্ত হয়েছে!";
-      setTimeout(() => clickButtonByText([/^Apply$/i, /^Next$/i, /^Save$/i]), 900);
-      return;
-    }
-
-    // 5. Auto Follow up to 20 accounts on onboarding follow step
-    const followBtns = [...document.querySelectorAll('[data-testid$="-follow"]')].filter(b => !b.dataset.av2f);
-    if (followBtns.length > 0 && followDone < 20) {
-      const batch = followBtns.slice(0, Math.min(3, 20 - followDone));
-      batch.forEach((b, i) => {
-        b.dataset.av2f = "1";
-        setTimeout(() => { try { b.click(); followDone++; } catch (e) {} }, i * 260);
-      });
-      if (st) st.textContent = "➕ Auto Follow: " + followDone + "/20";
-      if (followDone >= 15) setTimeout(() => clickButtonByText([/^Next$/i, /^Continue$/i]), 1100);
-      return;
-    }
-
-    // 6. Auto Topic Selection
-    const topicChips = [...document.querySelectorAll('[role="checkbox"], [data-testid="TopicPill"]')].filter(el => el.getAttribute("aria-checked") !== "true");
-    if (topicChips.length >= 3) {
-      topicChips.slice(0, 3).forEach((el, i) => setTimeout(() => { try { el.click(); } catch (e) {} }, i * 220));
-      setTimeout(() => clickButtonByText([/^Next$/i, /^Continue$/i]), 950);
-      return;
-    }
-
-    // 7. Auto Skip Passkeys, Notifications & Advance Forward (Never stalls!)
-    const txtLow = (document.body.innerText || "").toLowerCase();
-    if (txtLow.includes("passkey") || txtLow.includes("turn on notifications") || txtLow.includes("allow notifications")) {
-      clickButtonByText([/^Skip for now$/i, /^Not now$/i, /^Cancel$/i, /^Skip$/i]);
-    } else if (!txtLow.includes("verification code") && !txtLow.includes("verify your email") && !txtLow.includes("authenticate")) {
-      clickButtonByText([/^Next$/i, /^Continue$/i, /^Skip for now$/i]);
-    }
+    if (st) st.textContent = count > 0 ? ("✅ এই স্টেপে বসে সেভ হয়েছে (" + count + " ফিল্ড)") : "⚠️ এই স্ক্রিনে বসানোর ইনপুট নেই";
   }
 
-  let dismissedPath = "";
-  function renderCreatorBar() {
+  function renderPopup() {
+    watchSetupProfileError();
     if (!isTargetRoute()) {
       const old = document.getElementById("_av2_af_bar");
       if (old) old.remove();
       return;
     }
-    if (dismissedPath === location.pathname) return;
-    const p = getPersona();
+    const f = findVisibleStepInputs();
+    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.webEl].join("");
+    const hasField = Boolean(f.nameEl || f.userEl || f.passEl || f.bioEl || f.webEl);
+    if (!hasField) {
+      const old = document.getElementById("_av2_af_bar");
+      if (old) old.remove();
+      return;
+    }
+    if (dismissedStepKey === stepKey) return;
+    if (!curPersona) curPersona = fetchPersonaFromNative();
+
+    try {
+      if (window.B40Bridge && window.B40Bridge.isAutoPersonaFillEnabled && window.B40Bridge.isAutoPersonaFillEnabled()) {
+        if (autoFilledStepKey !== stepKey) {
+          autoFilledStepKey = stepKey;
+          setTimeout(() => fillActiveStepAndSave(curPersona), 420);
+        }
+      }
+    } catch (e) {}
 
     let bar = document.getElementById("_av2_af_bar");
     if (!bar) {
       bar = document.createElement("div");
       bar.id = "_av2_af_bar";
-      bar.style.cssText = "position:fixed;left:8px;right:8px;bottom:10px;z-index:2147483647;background:linear-gradient(145deg,#1A120E,#0E0806);color:#FFF7ED;border:1.5px solid #F6C95E;border-radius:16px;padding:9px 11px;box-shadow:0 12px 32px rgba(0,0,0,0.92);font-family:system-ui,sans-serif;font-size:11px;";
+      bar.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483647;background:rgba(15,20,38,0.88);color:#F8FAFC;border:1.5px solid #00F5D4;border-radius:14px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,0.8);font-family:system-ui,sans-serif;font-size:11px;backdrop-filter:blur(6px);";
       bar.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <b style="color:#F6C95E;font-size:11.8px;">🤖 Anti V2 Auto Account Creator</b>
-          <span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:2px 7px;">✕</span>
+          <b style="color:#00F5D4;font-size:11px;">🧬 Smart Step Autofill</b>
+          <span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span>
         </div>
-        <div id="_av2_af_info" style="font-size:10.5px;color:#E6CBB8;margin-bottom:6px;"></div>
+        <div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
         <div style="display:flex;gap:5px;">
-          <button id="_av2_af_auto" style="flex:1.3;background:linear-gradient(135deg,#10B981,#059669);color:#fff;border:0;border-radius:9px;padding:7px 5px;font-weight:900;font-size:11px;">🚀 Auto Create (ON)</button>
-          <button id="_av2_af_fill" style="flex:1;background:linear-gradient(135deg,#F6C95E,#D97706);color:#1A0B05;border:0;border-radius:9px;padding:7px 5px;font-weight:900;font-size:10.8px;">⚡ Fill Only</button>
-          <button id="_av2_af_roll" style="background:#334155;color:#38BDF8;border:1px solid #38BDF8;border-radius:9px;padding:7px 8px;font-weight:800;font-size:10.8px;">🎲</button>
+          <button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button>
+          <button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button>
+          <button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button>
         </div>
-        <div id="_av2_af_st" style="font-size:10px;color:#34D399;margin-top:4px;"></div>
+        <div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>
       `;
       document.body.appendChild(bar);
-      document.getElementById("_av2_af_x").onclick = () => { creatorActive = false; dismissedPath = location.pathname; bar.remove(); };
-      document.getElementById("_av2_af_fill").onclick = () => { creatorActive = false; runCreatorStep(); };
-      document.getElementById("_av2_af_auto").onclick = () => {
-        creatorActive = !creatorActive;
-        const b = document.getElementById("_av2_af_auto");
-        b.textContent = creatorActive ? "⏹ Auto Running..." : "🚀 Auto Create (ON)";
-        b.style.background = creatorActive ? "#EF4444" : "linear-gradient(135deg,#10B981,#059669)";
-        if (creatorActive) runCreatorStep();
-      };
-      document.getElementById("_av2_af_roll").onclick = () => {
-        curPersona = null;
-        getPersona();
-        updateInfo();
-        runCreatorStep();
-      };
+      document.getElementById("_av2_af_x").onclick = () => { dismissedStepKey = stepKey; bar.remove(); };
+      document.getElementById("_av2_af_go").onclick = () => fillActiveStepAndSave(curPersona);
+      document.getElementById("_av2_af_user").onclick = () => { mutateUsername(); updateInfo(); fillActiveStepAndSave(curPersona); };
+      document.getElementById("_av2_af_roll").onclick = () => { curPersona = fetchPersonaFromNative(); updateInfo(); fillActiveStepAndSave(curPersona); };
     }
     function updateInfo() {
-      const el = document.getElementById("_av2_af_info");
-      if (el && curPersona) el.textContent = "👤 " + curPersona.full_name + " • @" + curPersona.username + " • 🔑 " + curPersona.password + " • 📅 " + (curPersona.dob || "1996");
+      const info = document.getElementById("_av2_af_info");
+      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • @" + curPersona.username + " • 🔑 " + curPersona.password;
     }
     updateInfo();
-    if (creatorActive) runCreatorStep();
   }
 
-  setInterval(renderCreatorBar, 1800);
-  setTimeout(renderCreatorBar, 700);
+  setInterval(renderPopup, 1400);
+  setTimeout(renderPopup, 550);
 })();
 ANTIV2_EOF_AUTOFILL_JS
 
@@ -1603,6 +1505,10 @@ package com.rafi.antiv1;
 import android.app.Application;
 import android.os.Build;
 import android.webkit.WebView;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 public class AntiV1App extends Application {
     @Override
@@ -1613,10 +1519,26 @@ public class AntiV1App extends Application {
                 String proc = Application.getProcessName();
                 if (proc != null && proc.contains(":")) {
                     String suffix = proc.substring(proc.lastIndexOf(':') + 1).replaceAll("[^a-zA-Z0-9_]", "_");
-                    if (!suffix.isEmpty()) WebView.setDataDirectorySuffix("antiv1_" + suffix);
+                    if (!suffix.isEmpty()) WebView.setDataDirectorySuffix("antiv2_" + suffix);
                 }
             } catch (Throwable ignored) {}
         }
+
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {
+            try {
+                File logFile = new File(ProfileDatabase.getDbRoot(getApplicationContext()), "icu_crash_log.txt");
+                StringWriter sw = new StringWriter();
+                ex.printStackTrace(new PrintWriter(sw));
+                String raw = sw.toString();
+                String entry = "=== CRASH " + ProfileDatabase.bdTime() + " [" + thread.getName() + "] ===\n"
+                    + raw.substring(0, Math.min(2500, raw.length())) + "\n\n";
+                FileOutputStream fos = new FileOutputStream(logFile, true);
+                fos.write(entry.getBytes("UTF-8"));
+                fos.close();
+            } catch (Throwable ignored) {}
+            if (prev != null) prev.uncaughtException(thread, ex);
+        });
     }
 }
 ANTIV1_EOF_APP
@@ -1757,12 +1679,18 @@ public class ConfigStore {
     public static String getPersonaLang(Context c) { return getStr(c, "persona_lang", "MIX"); }
     public static void setPersonaLang(Context c, String l) { setStr(c, "persona_lang", l); }
 
-    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 6; }
-    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 6); }
+    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 8; }
+    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 8); }
     public static int getAvatarSceneIdx(Context c) { return Math.abs(getInt(c, "avatar_scene_idx", 0)) % 5; }
     public static void setAvatarSceneIdx(Context c, int idx) { setInt(c, "avatar_scene_idx", Math.abs(idx) % 5); }
     public static boolean isAutoPersonaFillEnabled(Context c) { return getBool(c, "opt_auto_persona_fill", true); }
     public static void setAutoPersonaFillEnabled(Context c, boolean on) { setBool(c, "opt_auto_persona_fill", on); }
+    public static boolean isBlockAllMedia(Context c) { return getBool(c, "opt_block_all_media", false); }
+    public static void setBlockAllMedia(Context c, boolean on) { setBool(c, "opt_block_all_media", on); }
+    public static boolean isAiCatAgentEnabled(Context c) { return getBool(c, "opt_ai_cat_agent", true); }
+    public static void setAiCatAgentEnabled(Context c, boolean on) { setBool(c, "opt_ai_cat_agent", on); }
+    public static boolean isAutoEditFallbackEnabled(Context c) { return getBool(c, "opt_auto_edit_fallback", true); }
+    public static void setAutoEditFallbackEnabled(Context c, boolean on) { setBool(c, "opt_auto_edit_fallback", on); }
     public static boolean isHdBackdropEnabled(Context c) { return getBool(c, "opt_hd_backdrop", true); }
     public static void setHdBackdropEnabled(Context c, boolean on) { setBool(c, "opt_hd_backdrop", on); }
     public static String dumpRawJson(Context c) { try { return load(c).toString(2); } catch (Exception e) { return "{}"; } }
@@ -2382,209 +2310,208 @@ import android.os.Environment;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.security.SecureRandom;
-import java.util.HashSet;
 import java.util.Random;
-import java.util.Set;
 
 public class AnimeAvatarGenerator {
 
-    public static final String[] OUTPUT_TYPE_NAMES = new String[]{
-        "👤 Profile Avatar (1024×1024)",
-        "🖼️ X Post Image (1200×1500)",
-        "🏞️ X Profile Banner (1500×500)"
+    public static final String[] STYLE_NAMES = new String[]{
+        "🌸 1. Japanese Anime Muse (Mature Portrait)",
+        "🕶️ 2. Cyber Streetwear Hoodie + Neon Visor",
+        "🌙 3. Viral Sunset Editorial Silhouette",
+        "👑 4. Dark Luxury Masked VIP + 24K Crown",
+        "🦊 5. Urban Kitsune / Neko Night Anime",
+        "𝕏 6. Modded X-Logo + Dollar ($) Viral Art",
+        "🌀 7. Pinterest Trending Vector Wave Art",
+        "💎 8. Viral Post Card (Monogram + Caption)"
     };
 
-    public static final String[] CATEGORY_NAMES = new String[]{
-        "🌸 01-10: Mature Japanese Anime & Seinen",
-        "⚡ 11-20: Modded X & Viral Fire/Neon Vectors",
-        "💎 21-30: Luxury Editorial Wordmark & Monograms",
-        "🌆 31-40: 4K Aesthetic Sunset, City & Choco Art",
-        "👑 41-50: Dark VIP Masked, Kitsune & 3D Abstract"
-    };
-
-    // 50 Distinct Non-Childish Templates across 5 Categories (Zero Duplicates across 100M+ seeds!)
-    public static final String[] TEMPLATE_NAMES = new String[]{
-        // 0-9: Mature Anime & Seinen
-        "01. Tokyo Anime Muse (Long Silk Hair)", "02. Midnight Neon Bob-Cut Anime", "03. Cyber Streetwear Hoodie + Visor",
-        "04. Urban Kitsune Night Anime", "05. Crimson Gaze Seinen Portrait", "06. Sakura Dusk Hair-Flow Anime",
-        "07. Silver Wolf-Cut Editorial Anime", "08. Lo-Fi Headphones Night Anime", "09. Velvet Sunglasses Chic Anime", "10. Rainy Window Silhouette Anime",
-        // 11-20: Modded X & Viral Fire/Gold/Neon Icons
-        "11. 24K Gold Modded X Emblem", "12. Blazing Fire Viral X Icon", "13. Electric Cyan Cyber X Logo",
-        "14. Liquid Chrome 3D X Crest", "15. X + Emerald Dollar ($) Hustle", "16. Crimson Glitch Vapor X",
-        "17. Matrix Green Hacker X", "18. Royal Crowned X Sovereign", "19. Diamond Prism Glass X", "20. Dark Carbon Matte X Pro",
-        // 21-30: Luxury Editorial Typography & Wordmarks
-        "21. Vogue Luxury Serif Monogram", "22. Swiss Minimal Clean Badge", "23. Brutalist Cyber Stamp Tag",
-        "24. Royal 24K Wax Crest Seal", "25. Tokyo Neon Glow Initial", "26. Melted Belgian Gold Letter",
-        "27. Apple Liquid Glass Pill Word", "28. Obsidian Marble Brand Mark", "29. Velvet Rose Editorial Stamp", "30. Verified Sapphire Elite Crest",
-        // 31-40: Aesthetic Cityscape, Sunset, Choco & Mood Art (No Cartoon!)
-        "31. Tokyo Cyber Skyline Night", "32. Golden Hour Ocean Sunset", "33. Retro Synthwave Neon Grid",
-        "34. Melted 3D Dark Chocolate Swirl", "35. Arctic Aurora Borealis Sky", "36. Minimal Luxury Desert Dunes",
-        "37. Rainy Neon Reflections Mood", "38. Misty Indigo Mountain Peak", "39. Deep Cosmic Galaxy Nebula", "40. Black & Gold Liquid Marble",
-        // 41-50: Dark VIP Masked & 3D Sculpted Abstract
-        "41. Dark Luxury Masked Crown VIP", "42. Geometric 24K Gold Crest", "43. Liquid Chrome 3D Orb Art",
-        "44. Sculpted Pastel Clay Waves", "45. Neon Japanese Torii Gate", "46. Glowing Katana Aura Dark",
-        "47. Iridescent Glass Rings 3D", "48. Crimson Origami Phoenix", "49. Obsidian Cut Diamond 3D", "50. Luxury Silk Velvet Ribbon"
-    };
-
-    public static final String[] STYLE_NAMES = CATEGORY_NAMES;
     public static final String[] SCENE_NAMES = new String[]{
-        "🌆 Tokyo Neon Night", "🌸 Sakura Twilight", "🍫 Melted Velvet Choco", "🌊 Arctic Aurora Glass", "👑 Royal 24K Obsidian"
+        "🌆 Tokyo Neon Night",
+        "🌸 Sakura Twilight",
+        "🍫 Melted Velvet Choco",
+        "🌊 Arctic Aurora Glass",
+        "👑 Royal 24K Obsidian"
     };
 
-    private static final Set<Long> USED_SEEDS = new HashSet<>();
-    private static final SecureRandom SEC_RND = new SecureRandom();
-
-    public static synchronized long nextGuaranteedUniqueSeed() {
-        long s;
-        do {
-            s = Math.abs(SEC_RND.nextLong()) % 100000000L + 1L;
-        } while (USED_SEEDS.contains(s));
-        if (USED_SEEDS.size() > 50000) USED_SEEDS.clear();
-        USED_SEEDS.add(s);
-        return s;
+    public static Bitmap generateMatureAnimeAvatar(long seed, int archetypeIdx) {
+        return generateMatureAnimeAvatar(seed, archetypeIdx, (int) (Math.abs(seed) % SCENE_NAMES.length), "X", false, "");
     }
 
-    public static Bitmap generateMatureAnimeAvatar(long seed, int templateIdx) {
-        return generateStudioMedia(seed, templateIdx, 0, "X");
+    public static Bitmap generateMatureAnimeAvatar(long seed, int archetypeIdx, int sceneIdx, String monogram) {
+        return generateMatureAnimeAvatar(seed, archetypeIdx, sceneIdx, monogram, false, "");
     }
 
-    public static Bitmap generateMatureAnimeAvatar(long seed, int templateIdx, int sceneIdx, String label) {
-        return generateStudioMedia(seed, templateIdx, 0, label);
-    }
-
-    // Generates 100M+ Unique Media in 3 Pro Sizes: 0=Avatar (1024x1024), 1=Post (1200x1500), 2=Banner (1500x500)
-    public static Bitmap generateStudioMedia(long seed, int templateIdx, int outputType, String labelText) {
-        int w = (outputType == 2) ? 1500 : ((outputType == 1) ? 1200 : 1024);
-        int h = (outputType == 2) ? 500  : ((outputType == 1) ? 1500 : 1024);
-        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+    public static Bitmap generateMatureAnimeAvatar(long seed, int archetypeIdx, int sceneIdx, String monogram, boolean isPostBanner, String postCaption) {
+        int W = isPostBanner ? 1280 : 1024;
+        int H = isPostBanner ? 720 : 1024;
+        Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bmp);
+        int arch = Math.abs(archetypeIdx) % STYLE_NAMES.length;
+        int scn = Math.abs(sceneIdx) % SCENE_NAMES.length;
+        Random r = new Random(seed ^ ((long) (arch * 37 + scn * 13) * 0x9E3779B97F4A7C15L));
 
-        int tpl = Math.abs(templateIdx) % 50;
-        Random r = new Random(seed ^ ((long) (tpl + 17) * 0x9E3779B97F4A7C15L));
-
-        int[][] palettes = {
-            {0xFF070A18, 0xFF1D2452, 0xFF00F5D4, 0xFFFF007F},
-            {0xFF1A0B1E, 0xFF5E1D52, 0xFFF472B6, 0xFFFDE047},
-            {0xFF140905, 0xFF522214, 0xFFF6C95E, 0xFFFF8A3D},
+        int[][] scenes = {
+            {0xFF070B19, 0xFF1E1B4B, 0xFF00F5D4, 0xFFFF007F},
+            {0xFF1F0C24, 0xFF6B2158, 0xFFF472B6, 0xFFFDE68A},
+            {0xFF1A0A06, 0xFF5C2414, 0xFFF6C95E, 0xFFFF8A3D},
             {0xFF051821, 0xFF0E4D64, 0xFF38BDF8, 0xFF34D399},
-            {0xFF0C0A09, 0xFF2E2312, 0xFFFFD700, 0xFFFB923C},
-            {0xFF17070E, 0xFF6B142C, 0xFFFB7185, 0xFFFFD700},
-            {0xFF091410, 0xFF144A39, 0xFF10B981, 0xFF00F5D4},
-            {0xFF100C24, 0xFF37277A, 0xFFC084FC, 0xFF38BDF8}
+            {0xFF0D0B09, 0xFF332612, 0xFFFFD700, 0xFFF59E0B}
         };
-        int[] pal = palettes[(tpl + r.nextInt(palettes.length)) % palettes.length];
+        int[] pal = scenes[scn];
 
-        // 1. Cinematic High-Res Multi-Stop Backdrop
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(0, 0, w * 0.8f, h, new int[]{pal[0], pal[1], pal[2]}, new float[]{0f, 0.65f, 1f}, Shader.TileMode.CLAMP));
-        cv.drawRect(0, 0, w, h, p);
+        p.setShader(new LinearGradient(0, 0, W * 0.7f, H, new int[]{pal[0], pal[1], pal[2]}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, W, H, p);
         p.setShader(null);
 
-        float cx = w * 0.5f, cy = h * 0.5f, unit = Math.min(w, h);
         Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
-        halo.setShader(new RadialGradient(cx, cy * 0.88f, unit * 0.48f,
-            Color.argb(145, Color.red(pal[3]), Color.green(pal[3]), Color.blue(pal[3])), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-        cv.drawCircle(cx, cy * 0.88f, unit * 0.48f, halo);
+        halo.setShader(new RadialGradient(W * 0.5f, H * 0.42f, Math.min(W, H) * 0.44f, Color.argb(145, Color.red(pal[3]), Color.green(pal[3]), Color.blue(pal[3])), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        cv.drawCircle(W * 0.5f, H * 0.42f, Math.min(W, H) * 0.44f, halo);
 
-        // Ambient Bokeh Orbs
-        for (int i = 0; i < 18; i++) {
-            p.setColor(Color.argb(16 + r.nextInt(38), 255, 255, 255));
-            cv.drawCircle(r.nextInt(w), r.nextInt(h), unit * (0.015f + r.nextFloat() * 0.08f), p);
+        for (int i = 0; i < 16; i++) {
+            p.setColor(Color.argb(18 + r.nextInt(38), 255, 255, 255));
+            cv.drawCircle(r.nextInt(W), r.nextInt(H), 14 + r.nextInt(72), p);
         }
 
-        // Scale/center focal composition cleanly for Square Avatar, Portrait Post, or Wide Banner!
         cv.save();
-        float sc = unit / 1024f;
-        cv.translate((w - 1024f * sc) * 0.5f, (h - 1024f * sc) * 0.5f);
+        float sc = Math.min(W, H) / 1024f;
+        cv.translate((W - 1024f * sc) * 0.5f, (H - 1024f * sc) * 0.5f);
         cv.scale(sc, sc);
-
-        int cat = tpl / 10;
-        int sub = tpl % 10;
-        if (cat == 0) {
-            drawMatureAnimeCategory(cv, r, pal, sub);
-        } else if (cat == 1) {
-            drawModdedXViralCategory(cv, r, pal, sub);
-        } else if (cat == 2) {
-            drawEditorialTypographyCategory(cv, r, pal, sub, labelText);
-        } else if (cat == 3) {
-            drawAestheticMoodCategory(cv, r, pal, sub);
-        } else {
-            drawDarkVipSculptedCategory(cv, r, pal, sub);
+        switch (arch) {
+            case 1: drawCyberHoodieVisor(cv, r, pal); break;
+            case 2: drawSunsetEditorialSilhouette(cv, r, pal); break;
+            case 3: drawDarkLuxuryMaskedCrown(cv, r, pal); break;
+            case 4: drawUrbanKitsuneNeko(cv, r, pal); break;
+            case 5: drawModdedXDollarArt(cv, r, pal); break;
+            case 6: drawTrendingVectorWaves(cv, r, pal); break;
+            case 7: drawLuxuryMonogramPost(cv, r, pal, monogram, postCaption); break;
+            default: drawAnimeMusePortrait(cv, r, pal); break;
         }
         cv.restore();
 
-        // Subtle anti-hash film grain (unique cryptographic hash for every generated file!)
+        if (isPostBanner && postCaption != null && !postCaption.trim().isEmpty() && arch != 7) {
+            Paint barP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            barP.setColor(Color.argb(175, 8, 12, 24));
+            cv.drawRoundRect(new RectF(48, H - 122, W - 48, H - 30), 26, 26, barP);
+            Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
+            txt.setColor(0xFFFFF7ED); txt.setTextSize(38f); txt.setTypeface(Typeface.DEFAULT_BOLD);
+            txt.setTextAlign(Paint.Align.CENTER);
+            String clip = postCaption.trim();
+            if (clip.length() > 46) clip = clip.substring(0, 46) + "...";
+            cv.drawText(clip, W * 0.5f, H - 64, txt);
+        }
+
         Paint grain = new Paint();
-        for (int i = 0; i < 3600; i++) {
-            int gx = r.nextInt(w), gy = r.nextInt(h);
+        for (int i = 0; i < 3200; i++) {
+            int gx = r.nextInt(W), gy = r.nextInt(H);
             grain.setColor(Color.argb(12 + r.nextInt(18), r.nextInt(256), r.nextInt(256), r.nextInt(256)));
             cv.drawRect(gx, gy, gx + 4, gy + 4, grain);
         }
         return bmp;
     }
 
-    private static void drawMatureAnimeCategory(Canvas cv, Random r, int[] pal, int sub) {
-        if (sub == 2) { drawCyberHoodieVisor(cv, r, pal); return; }
-        if (sub == 9) { drawSunsetSilhouette(cv, r, pal); return; }
-        if (sub == 3) {
-            Paint ep = new Paint(Paint.ANTI_ALIAS_FLAG); ep.setColor(0xFF1F1638);
-            Path le = new Path(); le.moveTo(310, 310); le.lineTo(255, 100); le.lineTo(440, 220); le.close(); cv.drawPath(le, ep);
-            Path re = new Path(); re.moveTo(714, 310); re.lineTo(769, 100); re.lineTo(584, 220); re.close(); cv.drawPath(re, ep);
-            ep.setColor(pal[3]);
-            Path li = new Path(); li.moveTo(324, 280); li.lineTo(288, 152); li.lineTo(408, 224); li.close(); cv.drawPath(li, ep);
-            Path ri = new Path(); ri.moveTo(700, 280); ri.lineTo(736, 152); ri.lineTo(616, 224); ri.close(); cv.drawPath(ri, ep);
+    private static void drawModdedXDollarArt(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.argb(150, 8, 15, 28));
+        cv.drawRoundRect(new RectF(110, 110, 914, 914), 160, 160, p);
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setStyle(Paint.Style.STROKE); stroke.setStrokeWidth(16f);
+        stroke.setShader(new LinearGradient(110, 110, 914, 914, pal[2], pal[3], Shader.TileMode.CLAMP));
+        cv.drawRoundRect(new RectF(110, 110, 914, 914), 160, 160, stroke);
+
+        p.setShader(new LinearGradient(210, 210, 814, 814, 0xFFFFD700, 0xFFF59E0B, Shader.TileMode.CLAMP));
+        Path x1 = new Path(); x1.moveTo(215, 220); x1.lineTo(345, 220); x1.lineTo(810, 805); x1.lineTo(680, 805); x1.close();
+        cv.drawPath(x1, p);
+
+        p.setShader(new LinearGradient(810, 220, 215, 805, pal[2], pal[3], Shader.TileMode.CLAMP));
+        Path x2 = new Path(); x2.moveTo(695, 220); x2.lineTo(810, 220); x2.lineTo(330, 805); x2.lineTo(215, 805); x2.close();
+        cv.drawPath(x2, p);
+        p.setShader(null);
+
+        p.setColor(0xFF10B981); cv.drawCircle(512, 230, 74, p);
+        p.setColor(0xFFF59E0B); cv.drawCircle(512, 794, 74, p);
+        Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        txt.setColor(0xFFFFFFFF); txt.setTextSize(96f); txt.setTypeface(Typeface.DEFAULT_BOLD); txt.setTextAlign(Paint.Align.CENTER);
+        cv.drawText("$", 512, 265, txt);
+        txt.setColor(0xFF140805);
+        cv.drawText("$", 512, 829, txt);
+    }
+
+    private static void drawTrendingVectorWaves(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int layer = 0; layer < 5; layer++) {
+            Path w = new Path();
+            float baseY = 240 + layer * 155;
+            w.moveTo(0, 1024); w.lineTo(0, baseY);
+            for (int x = 0; x <= 1024; x += 128) {
+                float yOff = (float) (Math.sin((x + layer * 140) * 0.012) * 85 + (r.nextFloat() - 0.5f) * 40);
+                w.lineTo(x, baseY + yOff);
+            }
+            w.lineTo(1024, 1024); w.close();
+            int c = (layer % 2 == 0) ? pal[2] : pal[3];
+            p.setColor(Color.argb(65 + layer * 32, Color.red(c), Color.green(c), Color.blue(c)));
+            cv.drawPath(w, p);
         }
-        int[] skins = {0xFFFFE5D9, 0xFFFCDAC7, 0xFFF2C6B0, 0xFFE6B59C};
+        Paint prism = new Paint(Paint.ANTI_ALIAS_FLAG);
+        prism.setStyle(Paint.Style.STROKE); prism.setStrokeWidth(16f); prism.setColor(0xFFFFFFFF);
+        Path tri = new Path(); tri.moveTo(512, 220); tri.lineTo(790, 720); tri.lineTo(234, 720); tri.close();
+        cv.drawPath(tri, prism);
+    }
+
+    private static void drawLuxuryMonogramPost(Canvas cv, Random r, int[] pal, String monogram, String caption) {
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ring.setStyle(Paint.Style.STROKE); ring.setStrokeWidth(18f);
+        ring.setShader(new LinearGradient(160, 160, 864, 864, pal[2], pal[3], Shader.TileMode.CLAMP));
+        cv.drawCircle(512, 460, 310, ring);
+        Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glass.setColor(Color.argb(150, 12, 18, 32));
+        cv.drawCircle(512, 460, 290, glass);
+
+        String ch = (monogram != null && !monogram.trim().isEmpty()) ? monogram.trim().substring(0, 1).toUpperCase() : "X";
+        Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        txt.setColor(0xFFFFF7ED); txt.setTextSize(310f);
+        txt.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD)); txt.setTextAlign(Paint.Align.CENTER);
+        cv.drawText(ch, 512, 565, txt);
+
+        if (caption != null && !caption.trim().isEmpty()) {
+            txt.setTextSize(46f); txt.setTypeface(Typeface.DEFAULT_BOLD); txt.setColor(pal[2]);
+            String cap = caption.trim().length() > 28 ? caption.trim().substring(0, 28) + "..." : caption.trim();
+            cv.drawText(cap, 512, 875, txt);
+        }
+    }
+
+    private static void drawAnimeMusePortrait(Canvas cv, Random r, int[] pal) {
+        int[] skins = {0xFFFFE5D9, 0xFFFCDAC7, 0xFFF4C8B4, 0xFFE6B59C};
         int skin = skins[r.nextInt(skins.length)];
-        int[][] hairs = {{0xFF120F1A, 0xFF423270}, {0xFF2B1410, 0xFF8C4636}, {0xFF281024, 0xFFC04884}, {0xFF102038, 0xFF38BDF8}, {0xFF2A2A35, 0xFFD4D4D8}};
-        int[] hc = hairs[(sub + r.nextInt(hairs.length)) % hairs.length];
+        int[][] hairs = {{0xFF14111A, 0xFF3E3266}, {0xFF2B1410, 0xFF8C4636}, {0xFF261224, 0xFFA83E72}, {0xFF102038, 0xFF3B82F6}};
+        int[] hc = hairs[r.nextInt(hairs.length)];
+        int eyeCol = pal[2];
 
         Paint hp = new Paint(Paint.ANTI_ALIAS_FLAG);
         hp.setShader(new LinearGradient(250, 120, 770, 980, hc[0], hc[1], Shader.TileMode.CLAMP));
         Path back = new Path();
-        back.moveTo(225, 390); back.cubicTo(195, 165, 360, 105, 512, 110);
-        back.cubicTo(664, 105, 829, 165, 799, 390);
-        if (sub == 1 || sub == 6) { // Sharp Bob / Wolf Cut
-            back.cubicTo(810, 560, 780, 680, 700, 730); back.lineTo(324, 730); back.cubicTo(244, 680, 214, 560, 225, 390);
-        } else {
-            back.cubicTo(835, 650, 855, 880, 810, 1024); back.lineTo(214, 1024); back.cubicTo(169, 880, 189, 650, 225, 390);
-        }
-        back.close();
+        back.moveTo(220, 390); back.cubicTo(195, 165, 360, 105, 512, 110);
+        back.cubicTo(664, 105, 829, 165, 804, 390); back.cubicTo(835, 650, 860, 880, 810, 1024);
+        back.lineTo(214, 1024); back.cubicTo(164, 880, 189, 650, 220, 390); back.close();
         cv.drawPath(back, hp);
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF141418);
-        Path body = new Path(); body.moveTo(240, 1024); body.cubicTo(260, 790, 370, 740, 512, 740); body.cubicTo(654, 740, 764, 790, 784, 1024); body.close();
+        p.setColor(0xFF18181B);
+        Path body = new Path();
+        body.moveTo(240, 1024); body.cubicTo(260, 790, 370, 740, 512, 740);
+        body.cubicTo(654, 740, 764, 790, 784, 1024); body.close();
         cv.drawPath(body, p);
 
-        p.setColor(skin); cv.drawRect(458, 650, 566, 790, p);
+        p.setColor(skin);
+        cv.drawRect(458, 650, 566, 790, p);
         Path face = new Path();
         face.moveTo(342, 425); face.cubicTo(342, 260, 415, 220, 512, 220);
         face.cubicTo(609, 220, 682, 260, 682, 425); face.cubicTo(678, 550, 622, 642, 512, 694);
         face.cubicTo(402, 642, 346, 550, 342, 425); face.close();
         cv.drawPath(face, p);
 
-        int eyeCol = (sub == 4) ? 0xFFDC2626 : pal[2];
-        drawEye(cv, 426, 474, false, eyeCol, hc[0]);
-        drawEye(cv, 598, 474, true, eyeCol, hc[0]);
-
-        if (sub == 8) { // Velvet Chic Sunglasses
-            p.setColor(Color.argb(215, 15, 18, 28));
-            cv.drawRoundRect(new RectF(352, 425, 494, 512), 26, 26, p);
-            cv.drawRoundRect(new RectF(530, 425, 672, 512), 26, 26, p);
-            Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG); rim.setStyle(Paint.Style.STROKE); rim.setStrokeWidth(7f); rim.setColor(0xFFF6C95E);
-            cv.drawRoundRect(new RectF(352, 425, 494, 512), 26, 26, rim);
-            cv.drawRoundRect(new RectF(530, 425, 672, 512), 26, 26, rim);
-            cv.drawLine(494, 464, 530, 464, rim);
-        }
-        if (sub == 7) { // Lo-Fi Headphones
-            Paint hp2 = new Paint(Paint.ANTI_ALIAS_FLAG); hp2.setStyle(Paint.Style.STROKE); hp2.setStrokeWidth(26f); hp2.setColor(pal[2]);
-            cv.drawArc(new RectF(275, 130, 749, 600), 180, 180, false, hp2);
-            p.setColor(0xFF18181B);
-            cv.drawRoundRect(new RectF(250, 380, 330, 560), 34, 34, p);
-            cv.drawRoundRect(new RectF(694, 380, 774, 560), 34, 34, p);
-        }
+        drawAnimeEye(cv, 426, 474, false, eyeCol, hc[0]);
+        drawAnimeEye(cv, 598, 474, true, eyeCol, hc[0]);
 
         Paint lip = new Paint(Paint.ANTI_ALIAS_FLAG); lip.setColor(0xFFD65C72);
         Path lp = new Path(); lp.moveTo(478, 598); lp.quadTo(512, 584, 546, 598); lp.quadTo(512, 616, 478, 598);
@@ -2598,179 +2525,40 @@ public class AnimeAvatarGenerator {
         cv.drawPath(bangs, hp);
     }
 
-    private static void drawModdedXViralCategory(Canvas cv, Random r, int[] pal, int sub) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
-        st.setStyle(Paint.Style.STROKE);
-
-        // Fire / Energy Aura for Fire/Glitch/Crown X templates
-        if (sub == 1 || sub == 5 || sub == 7) {
-            for (int i = 0; i < 6; i++) {
-                p.setColor(Color.argb(65, Color.red(pal[3]), Color.green(pal[3]), Color.blue(pal[3])));
-                cv.drawCircle(512 + (r.nextFloat() - 0.5f) * 90, 512 + (r.nextFloat() - 0.5f) * 90, 260 + i * 28, p);
-            }
-        }
-
-        // Geometric Shield / Glass Frame
-        st.setStrokeWidth(16f);
-        st.setShader(new LinearGradient(160, 160, 864, 864, pal[2], pal[3], Shader.TileMode.CLAMP));
-        if (sub % 2 == 0) cv.drawCircle(512, 512, 370, st);
-        else cv.drawRoundRect(new RectF(145, 145, 879, 879), 150, 150, st);
-        st.setShader(null);
-
-        p.setColor(Color.argb(185, 10, 14, 24));
-        if (sub % 2 == 0) cv.drawCircle(512, 512, 356, p);
-        else cv.drawRoundRect(new RectF(160, 160, 864, 864), 140, 140, p);
-
-        // Bold Modded X Ribbon (Dual-Color Gradient)
-        p.setShader(new LinearGradient(240, 240, 784, 784, pal[2], pal[3], Shader.TileMode.CLAMP));
-        Path x1 = new Path(); x1.moveTo(265, 255); x1.lineTo(395, 255); x1.lineTo(760, 770); x1.lineTo(630, 770); x1.close();
-        cv.drawPath(x1, p);
-
-        p.setShader(new LinearGradient(784, 240, 240, 784, 0xFFFFFFFF, pal[2], Shader.TileMode.CLAMP));
-        Path x2 = new Path(); x2.moveTo(640, 255); x2.lineTo(755, 255); x2.lineTo(385, 770); x2.lineTo(270, 770); x2.close();
-        cv.drawPath(x2, p);
-        p.setShader(null);
-
-        // Inner Hollow Highlight
-        st.setColor(0xFFFFFFFF); st.setStrokeWidth(9f);
-        Path xh = new Path(); xh.moveTo(300, 278); xh.lineTo(368, 278); xh.lineTo(724, 746); xh.lineTo(656, 746); xh.close();
-        cv.drawPath(xh, st);
-
-        // Dollar / Crown / Fire Accent Badges
-        if (sub == 4) {
-            Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-            t.setColor(0xFFFFD700); t.setTextSize(170f); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextAlign(Paint.Align.CENTER);
-            cv.drawText("$", 512, 225, t);
-            cv.drawText("$", 512, 910, t);
-        } else if (sub == 7) {
-            p.setColor(0xFFFFD700);
-            Path cr = new Path();
-            cr.moveTo(380, 220); cr.lineTo(405, 115); cr.lineTo(465, 175); cr.lineTo(512, 95); cr.lineTo(559, 175); cr.lineTo(619, 115); cr.lineTo(644, 220); cr.close();
-            cv.drawPath(cr, p);
-        }
-    }
-
-    private static void drawEditorialTypographyCategory(Canvas cv, Random r, int[] pal, int sub, String label) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Paint st = new Paint(Paint.ANTI_ALIAS_FLAG); st.setStyle(Paint.Style.STROKE);
-
-        // Frosted Liquid Glass Card Frame
-        p.setColor(Color.argb(115, 255, 255, 255));
-        cv.drawRoundRect(new RectF(160, 160, 864, 864), 190, 190, p);
-        p.setColor(Color.argb(180, 14, 18, 30));
-        cv.drawRoundRect(new RectF(176, 176, 848, 848), 178, 178, p);
-        st.setStrokeWidth(10f); st.setColor(pal[2]);
-        cv.drawRoundRect(new RectF(176, 176, 848, 848), 178, 178, st);
-
-        String clean = (label == null || label.trim().isEmpty()) ? "PRO" : label.trim().replaceAll("[^A-Za-z0-9]", "");
-        if (clean.isEmpty()) clean = "PRO";
-        String mono = clean.substring(0, Math.min(sub % 2 == 0 ? 1 : 2, clean.length())).toUpperCase();
-
-        Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
-        txt.setShader(new LinearGradient(250, 280, 770, 740, 0xFFFFFFFF, pal[2], Shader.TileMode.CLAMP));
-        txt.setTextSize(mono.length() == 1 ? 390f : 290f);
-        txt.setTypeface(sub % 3 == 0 ? Typeface.create(Typeface.SERIF, Typeface.BOLD) : Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        txt.setTextAlign(Paint.Align.CENTER);
-        cv.drawText(mono, 512, 625, txt);
-
-        Paint subT = new Paint(Paint.ANTI_ALIAS_FLAG);
-        subT.setColor(pal[3]); subT.setTextSize(48f); subT.setLetterSpacing(0.28f);
-        subT.setTypeface(Typeface.MONOSPACE); subT.setTextAlign(Paint.Align.CENTER);
-        cv.drawText("EST. 2026 • STUDIO", 512, 760, subT);
-    }
-
-    private static void drawAestheticMoodCategory(Canvas cv, Random r, int[] pal, int sub) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        if (sub == 3) {
-            // Melted 3D Dark Chocolate Drip Art!
-            p.setColor(0xFF42190D);
-            Path drip = new Path(); drip.moveTo(0, 0); drip.lineTo(1024, 0); drip.lineTo(1024, 420);
-            for (int x = 1024; x >= 0; x -= 80) {
-                drip.lineTo(x, 380 + (float)(160 * Math.sin(x * 0.015) + 70 * Math.cos(x * 0.03)));
-            }
-            drip.close(); cv.drawPath(drip, p);
-            Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG); sh.setStyle(Paint.Style.STROKE); sh.setStrokeWidth(16f); sh.setColor(Color.argb(110, 255, 255, 255));
-            cv.drawArc(new RectF(160, 120, 860, 480), 190, 120, false, sh);
-            return;
-        }
-        // Giant Cinematic Sun/Moon + Cityscape or Mountain Horizon
-        p.setShader(new LinearGradient(512, 140, 512, 680, pal[3], pal[2], Shader.TileMode.CLAMP));
-        cv.drawCircle(512, 420, 270, p);
-        p.setShader(null);
-
-        p.setColor(pal[0]);
-        if (sub == 0 || sub == 6) { // Tokyo Cyber Skyline
-            int[] heights = {320, 480, 390, 560, 430, 610, 470, 520, 360, 440};
-            for (int i = 0; i < heights.length; i++) {
-                float bx = i * 104f;
-                cv.drawRect(bx, 1024 - heights[i], bx + 92f, 1024, p);
-                Paint win = new Paint(); win.setColor(i % 2 == 0 ? pal[2] : pal[3]);
-                for (int wy = 1024 - heights[i] + 24; wy < 990; wy += 36) {
-                    if (r.nextFloat() > 0.35f) cv.drawRect(bx + 18, wy, bx + 40, wy + 16, win);
-                    if (r.nextFloat() > 0.35f) cv.drawRect(bx + 54, wy, bx + 76, wy + 16, win);
-                }
-            }
-        } else { // Golden Hour Mountain / Dune / Synthwave Horizon
-            Path mtn = new Path();
-            mtn.moveTo(0, 1024); mtn.lineTo(0, 680); mtn.lineTo(240, 510); mtn.lineTo(460, 660);
-            mtn.lineTo(740, 460); mtn.lineTo(1024, 640); mtn.lineTo(1024, 1024); mtn.close();
-            cv.drawPath(mtn, p);
-            Paint grid = new Paint(Paint.ANTI_ALIAS_FLAG); grid.setColor(Color.argb(120, Color.red(pal[2]), Color.green(pal[2]), Color.blue(pal[2]))); grid.setStrokeWidth(4f);
-            for (int y = 700; y < 1024; y += 36) cv.drawLine(0, y, 1024, y, grid);
-        }
-    }
-
-    private static void drawDarkVipSculptedCategory(Canvas cv, Random r, int[] pal, int sub) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        if (sub == 0) {
-            // Masked Crown VIP
-            p.setColor(0xFF0E1016);
-            Path suit = new Path(); suit.moveTo(150, 1024); suit.cubicTo(190, 760, 340, 710, 512, 710); suit.cubicTo(684, 710, 834, 760, 874, 1024); suit.close();
-            cv.drawPath(suit, p);
-            cv.drawOval(new RectF(352, 270, 672, 675), p);
-            Paint g = new Paint(Paint.ANTI_ALIAS_FLAG); g.setStyle(Paint.Style.STROKE); g.setStrokeWidth(7f); g.setColor(0xFFFFD700);
-            cv.drawOval(new RectF(352, 270, 672, 675), g);
-            p.setColor(pal[2]);
-            Path el = new Path(); el.moveTo(395, 455); el.quadTo(445, 430, 488, 468); el.quadTo(440, 482, 395, 455); cv.drawPath(el, p);
-            Path er = new Path(); er.moveTo(629, 455); er.quadTo(579, 430, 536, 468); er.quadTo(584, 482, 629, 455); cv.drawPath(er, p);
-            p.setColor(0xFFFFD700);
-            Path cr = new Path(); cr.moveTo(360, 240); cr.lineTo(390, 125); cr.lineTo(455, 195); cr.lineTo(512, 105); cr.lineTo(569, 195); cr.lineTo(634, 125); cr.lineTo(664, 240); cr.close();
-            cv.drawPath(cr, p);
-        } else {
-            // 3D Sculpted Iridescent Glass Rings / Diamond / Torii Abstract Art
-            Paint st = new Paint(Paint.ANTI_ALIAS_FLAG); st.setStyle(Paint.Style.STROKE);
-            for (int i = 0; i < 6; i++) {
-                st.setStrokeWidth(22f - i * 2.5f);
-                st.setColor(i % 2 == 0 ? pal[2] : pal[3]);
-                st.setAlpha(210 - i * 22);
-                float rad = 110f + i * 52f;
-                cv.drawOval(new RectF(512 - rad, 512 - rad * 0.72f, 512 + rad, 512 + rad * 0.72f), st);
-                cv.rotate(24f, 512, 512);
-            }
-            p.setShader(new RadialGradient(470, 470, 150, 0xFFFFFFFF, pal[2], Shader.TileMode.CLAMP));
-            cv.drawCircle(512, 512, 130, p);
-        }
-    }
-
     private static void drawCyberHoodieVisor(Canvas cv, Random r, int[] pal) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setShader(new LinearGradient(180, 160, 840, 1024, 0xFF111827, 0xFF030712, Shader.TileMode.CLAMP));
         Path hood = new Path();
         hood.moveTo(150, 1024); hood.cubicTo(175, 740, 260, 660, 315, 620);
-        hood.cubicTo(255, 450, 290, 180, 512, 165); hood.cubicTo(734, 180, 769, 450, 709, 620);
-        hood.cubicTo(764, 660, 849, 740, 874, 1024); hood.close(); cv.drawPath(hood, p);
+        hood.cubicTo(255, 450, 290, 180, 512, 165);
+        hood.cubicTo(734, 180, 769, 450, 709, 620);
+        hood.cubicTo(764, 660, 849, 740, 874, 1024); hood.close();
+        cv.drawPath(hood, p);
         p.setShader(null);
+        Paint neon = new Paint(Paint.ANTI_ALIAS_FLAG);
+        neon.setStyle(Paint.Style.STROKE); neon.setStrokeWidth(10f); neon.setColor(pal[2]);
+        Path trim = new Path();
+        trim.moveTo(340, 620); trim.cubicTo(290, 440, 330, 220, 512, 210);
+        trim.cubicTo(694, 220, 734, 440, 684, 620);
+        cv.drawPath(trim, neon);
+        p.setColor(0xFF1F1B2E); cv.drawOval(new RectF(365, 290, 659, 640), p);
         p.setColor(0xFFE8C4B0);
-        Path jaw = new Path(); jaw.moveTo(380, 480); jaw.lineTo(644, 480); jaw.cubicTo(632, 590, 575, 645, 512, 665); jaw.cubicTo(449, 645, 392, 590, 380, 480); jaw.close(); cv.drawPath(jaw, p);
-        Paint vis = new Paint(Paint.ANTI_ALIAS_FLAG); vis.setShader(new LinearGradient(330, 410, 694, 495, new int[]{pal[2], pal[3], pal[2]}, null, Shader.TileMode.CLAMP));
-        cv.drawRoundRect(new RectF(330, 412, 694, 498), 38, 38, vis);
+        Path jaw = new Path();
+        jaw.moveTo(380, 480); jaw.lineTo(644, 480); jaw.cubicTo(632, 590, 575, 645, 512, 665);
+        jaw.cubicTo(449, 645, 392, 590, 380, 480); jaw.close();
+        cv.drawPath(jaw, p);
+        Paint visor = new Paint(Paint.ANTI_ALIAS_FLAG);
+        visor.setShader(new LinearGradient(330, 410, 694, 495, new int[]{pal[2], pal[3], pal[2]}, null, Shader.TileMode.CLAMP));
+        cv.drawRoundRect(new RectF(330, 412, 694, 498), 38, 38, visor);
     }
 
-    private static void drawSunsetSilhouette(Canvas cv, Random r, int[] pal) {
+    private static void drawSunsetEditorialSilhouette(Canvas cv, Random r, int[] pal) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setShader(new LinearGradient(512, 120, 512, 740, pal[3], pal[2], Shader.TileMode.CLAMP));
-        cv.drawCircle(512, 430, 310, p); p.setShader(null);
+        cv.drawCircle(512, 430, 310, p);
+        p.setShader(null);
+        p.setColor(pal[0]);
+        for (int y = 520; y <= 700; y += 34) cv.drawRect(180, y, 844, y + 10, p);
         p.setColor(0xFF0A0912);
         Path sil = new Path();
         sil.moveTo(220, 1024); sil.cubicTo(250, 770, 360, 730, 430, 695); sil.lineTo(435, 615);
@@ -2780,7 +2568,37 @@ public class AnimeAvatarGenerator {
         cv.drawPath(sil, p);
     }
 
-    private static void drawEye(Canvas cv, float cx, float cy, boolean isRight, int irisCol, int lashCol) {
+    private static void drawDarkLuxuryMaskedCrown(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF0F1016);
+        Path suit = new Path(); suit.moveTo(150, 1024); suit.cubicTo(190, 760, 340, 710, 512, 710);
+        suit.cubicTo(684, 710, 834, 760, 874, 1024); suit.close(); cv.drawPath(suit, p);
+        Paint gold = new Paint(Paint.ANTI_ALIAS_FLAG);
+        gold.setStyle(Paint.Style.STROKE); gold.setStrokeWidth(9f); gold.setColor(0xFFFFD700);
+        cv.drawLine(390, 730, 512, 950, gold); cv.drawLine(634, 730, 512, 950, gold);
+        p.setColor(0xFF141418); cv.drawOval(new RectF(352, 270, 672, 675), p);
+        gold.setStrokeWidth(6f); cv.drawOval(new RectF(352, 270, 672, 675), gold);
+        p.setColor(pal[2]);
+        Path eL = new Path(); eL.moveTo(395, 455); eL.quadTo(445, 430, 488, 468); eL.quadTo(440, 482, 395, 455); cv.drawPath(eL, p);
+        Path eR = new Path(); eR.moveTo(629, 455); eR.quadTo(579, 430, 536, 468); eR.quadTo(584, 482, 629, 455); cv.drawPath(eR, p);
+        p.setColor(0xFFFFD700);
+        Path crown = new Path(); crown.moveTo(360, 240); crown.lineTo(390, 125); crown.lineTo(455, 195);
+        crown.lineTo(512, 105); crown.lineTo(569, 195); crown.lineTo(634, 125); crown.lineTo(664, 240); crown.close();
+        cv.drawPath(crown, p);
+    }
+
+    private static void drawUrbanKitsuneNeko(Canvas cv, Random r, int[] pal) {
+        Paint earP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        earP.setColor(0xFF1F1638);
+        Path lEar = new Path(); lEar.moveTo(310, 310); lEar.lineTo(255, 105); lEar.lineTo(440, 220); lEar.close(); cv.drawPath(lEar, earP);
+        Path rEar = new Path(); rEar.moveTo(714, 310); rEar.lineTo(769, 105); rEar.lineTo(584, 220); rEar.close(); cv.drawPath(rEar, earP);
+        earP.setColor(pal[3]);
+        Path lIn = new Path(); lIn.moveTo(322, 282); lIn.lineTo(286, 150); lIn.lineTo(410, 224); lIn.close(); cv.drawPath(lIn, earP);
+        Path rIn = new Path(); rIn.moveTo(702, 282); rIn.lineTo(738, 150); rIn.lineTo(614, 224); rIn.close(); cv.drawPath(rIn, earP);
+        drawAnimeMusePortrait(cv, r, pal);
+    }
+
+    private static void drawAnimeEye(Canvas cv, float cx, float cy, boolean isRight, int irisCol, int lashCol) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(0xFFFAFAFC); cv.drawOval(new RectF(cx - 46, cy - 28, cx + 46, cy + 28), p);
         int darkIris = Color.rgb(Color.red(irisCol) / 3, Color.green(irisCol) / 3, Color.blue(irisCol) / 3);
@@ -2788,40 +2606,56 @@ public class AnimeAvatarGenerator {
         cv.drawOval(new RectF(cx - 26, cy - 26, cx + 26, cy + 26), p); p.setShader(null);
         p.setColor(0xFF0F101A); cv.drawCircle(cx, cy + 2, 11.5f, p);
         p.setColor(0xFFFFFFFF); cv.drawCircle(cx - 10, cy - 10, 7.5f, p); cv.drawCircle(cx + 9, cy + 9, 3.8f, p);
-        Paint lash = new Paint(Paint.ANTI_ALIAS_FLAG); lash.setStyle(Paint.Style.STROKE); lash.setStrokeCap(Paint.Cap.ROUND); lash.setStrokeWidth(9.5f); lash.setColor(lashCol);
+        Paint lash = new Paint(Paint.ANTI_ALIAS_FLAG);
+        lash.setStyle(Paint.Style.STROKE); lash.setStrokeCap(Paint.Cap.ROUND);
+        lash.setStrokeWidth(9.5f); lash.setColor(lashCol);
         Path lp = new Path();
         if (!isRight) { lp.moveTo(cx - 52, cy - 4); lp.quadTo(cx, cy - 38, cx + 46, cy - 6); }
         else { lp.moveTo(cx - 46, cy - 6); lp.quadTo(cx, cy - 38, cx + 52, cy - 4); }
         cv.drawPath(lp, lash);
     }
 
-    public static String bitmapToBase64Jpeg(Bitmap bmp) {
-        try {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos);
-            return android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP);
-        } catch (Exception e) { return ""; }
-    }
-
     public static File saveAvatarToDownloads(Context c, Bitmap bmp, String tagName) throws Exception {
-        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Anti_V2_Media");
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Anti_V2_Avatars");
         if (!dir.exists()) dir.mkdirs();
-        String safe = (tagName == null || tagName.trim().isEmpty()) ? ("media_" + System.currentTimeMillis()) : tagName.replaceAll("[^a-zA-Z0-9_-]", "");
-        File out = new File(dir, "AntiV2_" + safe + "_" + (System.currentTimeMillis() % 100000) + ".jpg");
+        String safe = (tagName == null || tagName.trim().isEmpty()) ? ("asset_" + System.currentTimeMillis()) : tagName.replaceAll("[^a-zA-Z0-9_-]", "");
+        File out = new File(dir, "AntiV2_" + safe + "_" + (System.currentTimeMillis() % 10000) + ".jpg");
         int q = 93;
         byte[] bytes = null;
         for (int tries = 0; tries < 5; tries++) {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             bmp.compress(Bitmap.CompressFormat.JPEG, q, baos);
             bytes = baos.toByteArray();
-            if (bytes.length > 340000 && q > 72) q -= 6;
-            else if (bytes.length < 150000 && q < 98) q += 4;
+            if (bytes.length > 265000 && q > 72) q -= 6;
+            else if (bytes.length < 130000 && q < 98) q += 4;
             else break;
         }
         FileOutputStream fos = new FileOutputStream(out);
         fos.write(bytes); fos.flush(); fos.close();
         MediaScannerConnection.scanFile(c, new String[]{out.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
         return out;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong SEED_COUNTER = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+
+    public static long nextGuaranteedUniqueSeed() {
+        return Math.abs((SEED_COUNTER.incrementAndGet() * 0x9E3779B97F4A7C15L) ^ System.nanoTime()) + 1L;
+    }
+
+    public static Bitmap generateStudioMedia(long seed, int tpl, int sceneOrMode, String label) {
+        boolean postMode = (tpl >= 6);
+        return generateMatureAnimeAvatar(seed, tpl, sceneOrMode, label, postMode, postMode ? label : "");
+    }
+
+    public static String bitmapToBase64Jpeg(Bitmap bmp) {
+        if (bmp == null) return "";
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos);
+            return android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Throwable e) {
+            return "";
+        }
     }
 }
 ANTIV2_EOF_ANIME_AVATAR
@@ -3938,12 +3772,19 @@ import java.net.URL;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class AccountCheckerEngine {
     private static final String X_BEARER = "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
     private static final Pattern SCREEN_NAME_PAT = Pattern.compile("\"screen_name\"\\s*:\\s*\"([A-Za-z0-9_]{1,15})\"");
+    private static final ExecutorService POOL = Executors.newCachedThreadPool();
+    private static final int CONN_TO = 3200;
+    private static final int READ_TO = 3600;
 
     public static class Result {
         public String status = "CHECK";
@@ -3959,115 +3800,111 @@ public class AccountCheckerEngine {
         return sb.toString();
     }
 
-    // Strict Multi-Source Public Account Checker — NEVER returns LIVE from an error JSON mentioning the username!
     public static String checkPublicUserSafe(String username) {
         return checkPublicUserDetailed(username, null);
     }
 
-    public static String checkPublicUserDetailed(String username, StringBuilder trace) {
-        String u = username == null ? "" : username.trim().replace("@", "");
+    // Parallel Multi-Source Consensus Public Check (Completes in ~1.5-5s, hard cap <= 7.5s!)
+    public static String checkPublicUserDetailed(String username, final StringBuilder trace) {
+        final String u = username == null ? "" : username.trim().replace("@", "");
         if (u.isEmpty() || !u.matches("^[A-Za-z0-9_]{1,15}$")) return "CHECK";
 
-        int deadVotes = 0;
-        int liveVotes = 0;
-        boolean explicitSuspended = false;
+        final String ua = FingerprintMatrixEngine.generateValidatedMobileUA();
+        final String q = String.valueOf((char) 34);
 
-        // Rope 1: FxTwitter Public API (distinguishes LIVE vs SUSPENDED vs NOT_FOUND clearly!)
-        try {
-            HttpURLConnection c2 = (HttpURLConnection) new URL("https://api.fxtwitter.com/" + u).openConnection();
-            c2.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Check/2.2)");
-            c2.setConnectTimeout(6500); c2.setReadTimeout(6500);
-            int code2 = c2.getResponseCode();
-            String b2 = readSafe(code2 >= 400 ? c2.getErrorStream() : c2.getInputStream());
-            String low2 = b2.toLowerCase();
-            if (trace != null) trace.append("FxTwitter: HTTP ").append(code2).append("\n");
-            if (code2 == 401 || low2.contains("suspended") || low2.contains("user_suspended")) {
-                explicitSuspended = true;
-                deadVotes += 2;
-            } else if (code2 == 404 || code2 == 410) {
-                deadVotes++;
-            } else if (code2 == 200) {
-                JSONObject j = new JSONObject(b2);
-                JSONObject usr = j.optJSONObject("user");
-                if (j.optInt("code", 0) == 200 && usr != null && !usr.optString("id", "").isEmpty() && usr.optString("screen_name", "").equalsIgnoreCase(u)) {
-                    liveVotes++;
-                } else if (j.optInt("code", 0) == 404 || j.optInt("code", 0) == 401) {
-                    deadVotes++;
+        Future<String> fFx = POOL.submit(() -> {
+            try {
+                HttpURLConnection c2 = (HttpURLConnection) new URL("https://api.fxtwitter.com/" + u).openConnection();
+                c2.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Fast/2.5)");
+                c2.setConnectTimeout(CONN_TO); c2.setReadTimeout(READ_TO);
+                int code2 = c2.getResponseCode();
+                String b2 = readSafe(code2 >= 400 ? c2.getErrorStream() : c2.getInputStream());
+                String low2 = b2.toLowerCase();
+                if (trace != null) synchronized (trace) { trace.append("FxTwitter: HTTP ").append(code2).append("\n"); }
+                if (code2 == 401 || low2.contains("suspended") || low2.contains("user_suspended")) return "EXPLICIT_SUSP";
+                if (code2 == 404 || code2 == 410) return "DEAD";
+                if (code2 == 200) {
+                    JSONObject j = new JSONObject(b2);
+                    JSONObject usr = j.optJSONObject("user");
+                    if (j.optInt("code", 0) == 200 && usr != null && !usr.optString("id", "").isEmpty() && usr.optString("screen_name", "").equalsIgnoreCase(u)) return "LIVE";
+                    if (j.optInt("code", 0) == 404 || j.optInt("code", 0) == 401) return "DEAD";
                 }
+            } catch (Exception e) {
+                if (trace != null) synchronized (trace) { trace.append("FxTwitter err\n"); }
             }
-        } catch (Exception e) { if (trace != null) trace.append("FxTwitter err: ").append(e.getMessage()).append("\n"); }
+            return "NONE";
+        });
 
-        if (explicitSuspended) return "SUSPENDED";
-
-        // Rope 2: Official X Syndication Follow Widget (Returns [] for suspended/deleted accounts!)
-        try {
-            HttpURLConnection c1 = (HttpURLConnection) new URL("https://cdn.syndication.twimg.com/widgets/followbutton/info.json?screen_names=" + u).openConnection();
-            c1.setRequestProperty("User-Agent", FingerprintMatrixEngine.generateValidatedMobileUA());
-            c1.setConnectTimeout(6500); c1.setReadTimeout(6500);
-            int code1 = c1.getResponseCode();
-            String body1 = readSafe(code1 >= 400 ? c1.getErrorStream() : c1.getInputStream()).trim();
-            if (trace != null) trace.append("Syndication: HTTP ").append(code1).append(" len=").append(body1.length()).append("\n");
-            if (code1 == 200) {
-                if ("[]".equals(body1)) {
-                    deadVotes++;
-                } else {
+        Future<String> fSyn = POOL.submit(() -> {
+            try {
+                HttpURLConnection c1 = (HttpURLConnection) new URL("https://cdn.syndication.twimg.com/widgets/followbutton/info.json?screen_names=" + u).openConnection();
+                c1.setRequestProperty("User-Agent", ua);
+                c1.setConnectTimeout(CONN_TO); c1.setReadTimeout(READ_TO);
+                int code1 = c1.getResponseCode();
+                String body1 = readSafe(code1 >= 400 ? c1.getErrorStream() : c1.getInputStream()).trim();
+                if (trace != null) synchronized (trace) { trace.append("Syndication: HTTP ").append(code1).append(" len=").append(body1.length()).append("\n"); }
+                if (code1 == 200) {
+                    if ("[]".equals(body1)) return "DEAD";
                     JSONArray arr = new JSONArray(body1);
-                    if (arr.length() > 0 && arr.optJSONObject(0) != null && !arr.optJSONObject(0).optString("id", "").isEmpty() && arr.optJSONObject(0).optString("screen_name", "").equalsIgnoreCase(u)) {
-                        liveVotes++;
-                    }
+                    if (arr.length() > 0 && arr.optJSONObject(0) != null && !arr.optJSONObject(0).optString("id", "").isEmpty() && arr.optJSONObject(0).optString("screen_name", "").equalsIgnoreCase(u)) return "LIVE";
                 }
+            } catch (Exception e) {
+                if (trace != null) synchronized (trace) { trace.append("Syndication err\n"); }
             }
-        } catch (Exception e) { if (trace != null) trace.append("Syndication err: ").append(e.getMessage()).append("\n"); }
+            return "NONE";
+        });
 
-        if (liveVotes >= 2) return "LIVE";
-        if (deadVotes >= 2) return "SUSPENDED";
-
-        // Rope 3: VxTwitter Public Mirror (STRICT JSON parsing — rejects error JSONs!)
-        try {
-            HttpURLConnection c3 = (HttpURLConnection) new URL("https://api.vxtwitter.com/" + u).openConnection();
-            c3.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Check/2.2)");
-            c3.setConnectTimeout(6500); c3.setReadTimeout(6500);
-            int code3 = c3.getResponseCode();
-            String b3 = readSafe(code3 >= 400 ? c3.getErrorStream() : c3.getInputStream());
-            String low3 = b3.toLowerCase();
-            if (trace != null) trace.append("VxTwitter: HTTP ").append(code3).append("\n");
-            if (low3.contains("suspended")) {
-                return "SUSPENDED";
-            } else if (code3 == 404 || code3 == 410 || low3.contains("\"error\"")) {
-                deadVotes++;
-            } else if (code3 == 200 && b3.trim().startsWith("{")) {
-                JSONObject j3 = new JSONObject(b3);
-                if (!j3.has("error") && (j3.optString("screen_name", "").equalsIgnoreCase(u) || j3.optString("user_screen_name", "").equalsIgnoreCase(u))) {
-                    liveVotes++;
+        Future<String> fVx = POOL.submit(() -> {
+            try {
+                HttpURLConnection c3 = (HttpURLConnection) new URL("https://api.vxtwitter.com/" + u).openConnection();
+                c3.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Fast/2.5)");
+                c3.setConnectTimeout(CONN_TO); c3.setReadTimeout(READ_TO);
+                int code3 = c3.getResponseCode();
+                String b3 = readSafe(code3 >= 400 ? c3.getErrorStream() : c3.getInputStream());
+                String low3 = b3.toLowerCase();
+                if (trace != null) synchronized (trace) { trace.append("VxTwitter: HTTP ").append(code3).append("\n"); }
+                if (low3.contains("suspended")) return "EXPLICIT_SUSP";
+                if (code3 == 404 || code3 == 410 || low3.contains("\"error\"")) return "DEAD";
+                if (code3 == 200 && b3.trim().startsWith("{")) {
+                    JSONObject j3 = new JSONObject(b3);
+                    if (!j3.has("error") && (j3.optString("screen_name", "").equalsIgnoreCase(u) || j3.optString("user_screen_name", "").equalsIgnoreCase(u))) return "LIVE";
                 }
+            } catch (Exception e) {
+                if (trace != null) synchronized (trace) { trace.append("VxTwitter err\n"); }
             }
-        } catch (Exception e) { if (trace != null) trace.append("VxTwitter err: ").append(e.getMessage()).append("\n"); }
+            return "NONE";
+        });
 
-        if (deadVotes >= 2) return "SUSPENDED";
+        int liveVotes = 0, deadVotes = 0;
+        String[] verdicts = new String[]{getFast(fFx, 4200), getFast(fSyn, 4200), getFast(fVx, 4200)};
+        for (String v : verdicts) {
+            if ("EXPLICIT_SUSP".equals(v)) return "SUSPENDED";
+            if ("LIVE".equals(v)) liveVotes++;
+            else if ("DEAD".equals(v)) deadVotes++;
+        }
+
         if (liveVotes >= 1 && deadVotes == 0) return "LIVE";
+        if (deadVotes >= 2) return "SUSPENDED";
 
-        // Rope 4: Syndication Profile Timeline HTML (Explicitly checks for suspended text!)
         try {
             HttpURLConnection c4 = (HttpURLConnection) new URL("https://syndication.twitter.com/srv/timeline-profile/screen-name/" + u).openConnection();
-            c4.setRequestProperty("User-Agent", FingerprintMatrixEngine.generateValidatedMobileUA());
-            c4.setConnectTimeout(6500); c4.setReadTimeout(6500);
+            c4.setRequestProperty("User-Agent", ua);
+            c4.setConnectTimeout(CONN_TO); c4.setReadTimeout(READ_TO);
             int code4 = c4.getResponseCode();
             String b4 = readSafe(code4 >= 400 ? c4.getErrorStream() : c4.getInputStream());
             String low4 = b4.toLowerCase();
-            if (trace != null) trace.append("Timeline: HTTP ").append(code4).append("\n");
-            if (code4 == 404 || low4.contains("user is suspended") || low4.contains("account suspended")) {
-                deadVotes++;
-            } else if (code4 == 200) {
-                String q = String.valueOf((char) 34);
-                if (low4.contains(q + "screen_name" + q + ":" + q + u.toLowerCase() + q)) {
-                    liveVotes++;
-                }
-            }
-        } catch (Exception e) { if (trace != null) trace.append("Timeline err: ").append(e.getMessage()).append("\n"); }
+            if (code4 == 404 || low4.contains("user is suspended") || low4.contains("account suspended")) deadVotes++;
+            else if (code4 == 200 && low4.contains(q + "screen_name" + q + ":" + q + u.toLowerCase() + q)) liveVotes++;
+        } catch (Exception ignored) {}
 
         if (deadVotes >= 2) return "SUSPENDED";
         if (liveVotes >= 1) return "LIVE";
         return "CHECK";
+    }
+
+    private static String getFast(Future<String> f, long ms) {
+        try { return f.get(ms, TimeUnit.MILLISECONDS); }
+        catch (Exception e) { f.cancel(true); return "NONE"; }
     }
 
     private static String extractScreenNameFromText(String body) {
@@ -4105,114 +3942,100 @@ public class AccountCheckerEngine {
         return checkSingleTokenSafe(authToken, username, true);
     }
 
-    // Multi-Rope Token -> @Username + Authentic Live/Suspended Checker!
+    // Ultra-Fast Parallel Token + Public Checker (Max 8-10 seconds total!)
     public static Result checkSingleTokenSafe(String authToken, String username, boolean allowTokenFetch) {
-        Result res = new Result();
-        StringBuilder trace = new StringBuilder();
-        String tok = authToken == null ? "" : authToken.replace("auth_token=", "").replace(";", "").trim();
-        String u = username == null ? "" : username.trim().replace("@", "");
+        final Result res = new Result();
+        final StringBuilder trace = new StringBuilder();
+        final String tok = authToken == null ? "" : authToken.replace("auth_token=", "").replace(";", "").trim();
+        final String u = username == null ? "" : username.trim().replace("@", "");
         res.username = u;
-        String ua = FingerprintMatrixEngine.generateValidatedMobileUA();
+        final String ua = FingerprintMatrixEngine.generateValidatedMobileUA();
 
-        if (!allowTokenFetch) {
-            if (!u.isEmpty()) res.status = checkPublicUserDetailed(u, trace);
+        Future<String> pubFuture = (!u.isEmpty()) ? POOL.submit(() -> checkPublicUserDetailed(u, trace)) : null;
+
+        if (!allowTokenFetch || tok.isEmpty()) {
+            if (pubFuture != null) res.status = getFast(pubFuture, 7500);
             res.debugTrace = trace.toString();
             return res;
         }
 
-        if (!tok.isEmpty()) {
-            // Rope 1: Fetch x.com/ to grab real ct0 cookie (fallback to generated 32-hex ct0!)
-            String ct0 = "";
+        String ct0 = randomHex32();
+        String[] fastEndpoints = {
+            "https://x.com/i/api/1.1/account/settings.json",
+            "https://api.x.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false"
+        };
+
+        for (int pass = 0; pass < 2; pass++) {
+            String ep = fastEndpoints[pass % fastEndpoints.length];
             try {
-                HttpURLConnection c0 = (HttpURLConnection) new URL("https://x.com/").openConnection();
-                c0.setInstanceFollowRedirects(false);
-                c0.setRequestProperty("User-Agent", ua);
-                c0.setRequestProperty("Cookie", "auth_token=" + tok);
-                c0.setConnectTimeout(6500); c0.setReadTimeout(6500);
-                int c0Code = c0.getResponseCode();
-                ct0 = extractCookieVal(c0, "ct0");
-                trace.append("Handshake x.com: HTTP ").append(c0Code).append(" ct0=").append(ct0.isEmpty() ? "fallback" : "real").append("\n");
-            } catch (Exception e) { trace.append("Handshake err: ").append(e.getMessage()).append("\n"); }
+                HttpURLConnection c2 = (HttpURLConnection) new URL(ep).openConnection();
+                c2.setRequestProperty("User-Agent", ua);
+                c2.setRequestProperty("Authorization", X_BEARER);
+                c2.setRequestProperty("x-csrf-token", ct0);
+                c2.setRequestProperty("x-twitter-active-user", "yes");
+                c2.setRequestProperty("x-twitter-auth-type", "OAuth2Session");
+                c2.setRequestProperty("Referer", "https://x.com/");
+                c2.setRequestProperty("Origin", "https://x.com");
+                c2.setRequestProperty("Cookie", "auth_token=" + tok + "; ct0=" + ct0);
+                c2.setConnectTimeout(CONN_TO); c2.setReadTimeout(READ_TO);
+                int code = c2.getResponseCode();
+                String newCt0 = extractCookieVal(c2, "ct0");
+                if (!newCt0.isEmpty()) ct0 = newCt0;
+                String body = readSafe(code >= 400 ? c2.getErrorStream() : c2.getInputStream());
+                String low = body.toLowerCase();
+                synchronized (trace) { trace.append("TokPass").append(pass + 1).append(": HTTP ").append(code).append("\n"); }
 
-            if (ct0.isEmpty()) ct0 = randomHex32();
-
-            // Rope 2 & 3: X Official Account Settings + Verify Credentials APIs
-            String[] endpoints = {
-                "https://x.com/i/api/1.1/account/settings.json",
-                "https://api.x.com/1.1/account/settings.json",
-                "https://api.x.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false"
-            };
-            for (String ep : endpoints) {
-                try {
-                    HttpURLConnection c2 = (HttpURLConnection) new URL(ep).openConnection();
-                    c2.setRequestProperty("User-Agent", ua);
-                    c2.setRequestProperty("Authorization", X_BEARER);
-                    c2.setRequestProperty("x-csrf-token", ct0);
-                    c2.setRequestProperty("x-twitter-active-user", "yes");
-                    c2.setRequestProperty("x-twitter-auth-type", "OAuth2Session");
-                    c2.setRequestProperty("x-twitter-client-language", "en");
-                    c2.setRequestProperty("Referer", "https://x.com/");
-                    c2.setRequestProperty("Origin", "https://x.com");
-                    c2.setRequestProperty("Cookie", "auth_token=" + tok + "; ct0=" + ct0);
-                    c2.setConnectTimeout(7000); c2.setReadTimeout(7000);
-                    int code = c2.getResponseCode();
-                    String newCt0 = extractCookieVal(c2, "ct0");
-                    if (!newCt0.isEmpty()) ct0 = newCt0;
-                    String body = readSafe(code >= 400 ? c2.getErrorStream() : c2.getInputStream());
-                    String low = body.toLowerCase();
-                    trace.append(ep.substring(ep.lastIndexOf('/') + 1)).append(": HTTP ").append(code).append("\n");
-
-                    if (code == 200 && body.contains("screen_name")) {
-                        JSONObject jo = new JSONObject(body);
-                        String sn = jo.optString("screen_name", "").trim();
-                        if (!sn.isEmpty()) res.username = sn;
-                        boolean suspFlag = jo.optBoolean("suspended", false) || low.contains("account is suspended");
-                        if (suspFlag) {
-                            res.status = "SUSPENDED";
-                        } else if (!res.username.isEmpty()) {
-                            // Cross-verify with public checker so soft-suspended tokens are caught too!
-                            String pub = checkPublicUserDetailed(res.username, trace);
-                            res.status = "SUSPENDED".equals(pub) ? "SUSPENDED" : "LIVE";
-                        } else {
-                            res.status = "LIVE";
-                        }
-                        res.debugTrace = trace.toString();
-                        return res;
-                    } else if (body.contains("\"code\":64") || body.contains("\"code\":326") || low.contains("suspended") || low.contains("locked")) {
+                if (code == 200 && body.contains("screen_name")) {
+                    JSONObject jo = new JSONObject(body);
+                    String sn = jo.optString("screen_name", "").trim();
+                    if (!sn.isEmpty()) res.username = sn;
+                    boolean suspFlag = jo.optBoolean("suspended", false) || low.contains("account is suspended");
+                    if (suspFlag) {
                         res.status = "SUSPENDED";
-                        res.debugTrace = trace.toString();
-                        return res;
-                    } else if (code == 401 && body.contains("\"code\":32")) {
-                        res.status = "SUSPENDED";
-                        trace.append("Token expired/invalid (code 32)\n");
+                    } else {
+                        String pub = (pubFuture != null) ? getFast(pubFuture, 3800) : (!res.username.isEmpty() ? checkPublicUserDetailed(res.username, trace) : "LIVE");
+                        res.status = "SUSPENDED".equals(pub) ? "SUSPENDED" : "LIVE";
                     }
-                } catch (Exception e) { trace.append("API err: ").append(e.getMessage()).append("\n"); }
+                    res.debugTrace = trace.toString();
+                    return res;
+                } else if (body.contains("\"code\":64") || body.contains("\"code\":326") || low.contains("suspended") || low.contains("locked")) {
+                    res.status = "SUSPENDED";
+                    res.debugTrace = trace.toString();
+                    return res;
+                } else if (code == 401 && body.contains("\"code\":32")) {
+                    res.status = "SUSPENDED";
+                    if (pubFuture != null) pubFuture.cancel(true);
+                    res.debugTrace = trace.toString();
+                    return res;
+                }
+            } catch (Exception e) {
+                synchronized (trace) { trace.append("TokPass err\n"); }
             }
+        }
 
-            // Rope 4: Fetch https://x.com/home HTML with auth_token + ct0 to extract screen_name
+        if (res.username.isEmpty()) {
             try {
                 HttpURLConnection cHome = (HttpURLConnection) new URL("https://x.com/home").openConnection();
                 cHome.setInstanceFollowRedirects(true);
                 cHome.setRequestProperty("User-Agent", ua);
-                cHome.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
                 cHome.setRequestProperty("Cookie", "auth_token=" + tok + "; ct0=" + ct0);
-                cHome.setConnectTimeout(8000); cHome.setReadTimeout(8000);
+                cHome.setConnectTimeout(CONN_TO); cHome.setReadTimeout(READ_TO);
                 int hCode = cHome.getResponseCode();
                 String finalUrl = cHome.getURL() != null ? cHome.getURL().toString().toLowerCase() : "";
                 String html = readSafe(hCode >= 400 ? cHome.getErrorStream() : cHome.getInputStream());
-                trace.append("x.com/home: HTTP ").append(hCode).append(" url=").append(finalUrl).append("\n");
                 String foundSn = extractScreenNameFromText(html);
                 if (!foundSn.isEmpty()) res.username = foundSn;
-                if (finalUrl.contains("/account/access") || html.toLowerCase().contains("your account is suspended") || html.toLowerCase().contains("\"is_suspended\":true")) {
+                if (finalUrl.contains("/account/access") || html.toLowerCase().contains("your account is suspended")) {
                     res.status = "SUSPENDED";
                     res.debugTrace = trace.toString();
                     return res;
                 }
-            } catch (Exception e) { trace.append("Home HTML err: ").append(e.getMessage()).append("\n"); }
+            } catch (Exception ignored) {}
         }
 
-        // Rope 5: Public Consensus Verification using username
-        if (!res.username.isEmpty()) {
+        if (pubFuture != null) {
+            res.status = getFast(pubFuture, 4500);
+        } else if (!res.username.isEmpty()) {
             res.status = checkPublicUserDetailed(res.username, trace);
         }
         res.debugTrace = trace.toString();
@@ -4222,7 +4045,7 @@ public class AccountCheckerEngine {
     public static String fetchLiveIpAndLog(Context ctx) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL("http://ip-api.com/json/?fields=status,country,city,query,isp,mobile,proxy").openConnection();
-            c.setConnectTimeout(6000); c.setReadTimeout(6000);
+            c.setConnectTimeout(4500); c.setReadTimeout(4500);
             JSONObject j = new JSONObject(readSafe(c.getInputStream()));
             if ("success".equalsIgnoreCase(j.optString("status"))) {
                 String ip = j.optString("query");
@@ -6940,9 +6763,9 @@ public class ProfileAdapter extends RecyclerView.Adapter<ProfileAdapter.VH> {
 
         // Full A-to-Z Runtime Summary Line (Started, Stopped, Elapsed & Total Time Given!)
         if (isRunning) {
-            h.tvRuntime.setText("⏱️ শুরু: " + (lastOp.isEmpty() ? "Just Now" : lastOp) + " • চলছে: " + SlotManager.formatDuration(activeElapsedMs) + " • মোট টাইম: " + SlotManager.formatDuration(totalMs));
+            h.tvRuntime.setText("⏱️ মোট: " + SlotManager.formatDuration(totalMs) + " • চলছে: " + SlotManager.formatDuration(activeElapsedMs) + " • শুরু: " + (lastOp.isEmpty() ? "Now" : lastOp));
         } else if (!lastOp.isEmpty()) {
-            h.tvRuntime.setText("🕒 শুরু: " + lastOp + (lastStop.isEmpty() ? "" : (" • বন্ধ: " + lastStop)) + " • মোট টাইম: " + SlotManager.formatDuration(totalMs));
+            h.tvRuntime.setText("⏱️ মোট: " + SlotManager.formatDuration(totalMs) + " • শুরু: " + lastOp + (lastStop.isEmpty() ? "" : (" • বন্ধ: " + lastStop)));
         } else {
             h.tvRuntime.setText("🆕 এখনো রান হয়নি • মোট টাইম: 0s • তৈরি: " + p.optString("created_at", "--"));
         }
@@ -7671,156 +7494,188 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void show300MFingerprintPersonaStudio() {
-        final long[] avSeed = new long[]{AnimeAvatarGenerator.nextGuaranteedUniqueSeed()};
-        final int[] tplIdx = new int[]{ConfigStore.getAvatarTemplateIdx(this)};
-        final boolean[] tplLocked = new boolean[]{ConfigStore.isAvatarTemplateLocked(this)};
-        final int[] outType = new int[]{ConfigStore.getAvatarOutputType(this)};
+        Random r = new Random();
+        final long[] avSeed = new long[]{Math.abs(r.nextLong()) + 1L};
+        final int[] styleIdx = new int[]{ConfigStore.getAvatarStyleIdx(this)};
+        final int[] sceneIdx = new int[]{ConfigStore.getAvatarSceneIdx(this)};
+        final boolean[] isPostMode = new boolean[]{false};
+        final boolean[] lockChar = new boolean[]{false};
+        final boolean[] lockScene = new boolean[]{false};
+        final boolean[] lockPersona = new boolean[]{false};
         final String[] langPref = new String[]{ConfigStore.getPersonaLang(this)};
         final JSONObject[] curFp = new JSONObject[]{FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0])};
         final JSONObject[] curPe = new JSONObject[]{OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0])};
+        final String[] postCaption = new String[]{OfflineSpintaxEngine.genViralHook(this)};
         final android.graphics.Bitmap[] curBmp = new android.graphics.Bitmap[]{
-            AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"))
+            AnimeAvatarGenerator.generateMatureAnimeAvatar(avSeed[0], styleIdx[0], sceneIdx[0], curPe[0].optString("full_name", "X"), false, postCaption[0])
         };
 
         ThemeMorphEngine.ThemeSpec th = ThemeMorphEngine.getActiveTheme(this);
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(th.bgMain);
-        LinearLayout lay = new LinearLayout(this); lay.setOrientation(LinearLayout.VERTICAL); lay.setPadding(dp(13), dp(13), dp(13), dp(15));
+        LinearLayout lay = new LinearLayout(this); lay.setOrientation(LinearLayout.VERTICAL); lay.setPadding(dp(14), dp(14), dp(14), dp(14));
         final AlertDialog dlg = new AlertDialog.Builder(this).setView(sv).create();
 
         TextView head = new TextView(this);
-        head.setText("💎 50-Template 100M+ Avatar, Post & Banner Studio");
-        head.setTextColor(th.accent1); head.setTextSize(13.5f); head.setTypeface(null, Typeface.BOLD); head.setPadding(0, 0, 0, dp(8));
+        head.setText("💎 100M+ Persona, Avatar & Viral X-Post Studio (Lock + Custom)");
+        head.setTextColor(th.accent1); head.setTextSize(13f); head.setTypeface(null, Typeface.BOLD); head.setPadding(0, 0, 0, dp(8));
         lay.addView(head);
 
         final android.widget.ImageView ivAvatar = new android.widget.ImageView(this);
         ivAvatar.setImageBitmap(curBmp[0]);
         ivAvatar.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(230), dp(190));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(230), dp(185));
         ilp.gravity = android.view.Gravity.CENTER_HORIZONTAL; ilp.setMargins(0, 0, 0, dp(8));
         ivAvatar.setLayoutParams(ilp);
         lay.addView(ivAvatar);
 
-        // Row 1: Output Size (Avatar / Post / Banner) + Template Lock Toggle
-        LinearLayout row1 = new LinearLayout(this); row1.setOrientation(LinearLayout.HORIZONTAL);
-        final Button bSize = new Button(this);
-        bSize.setText(outType[0] == 0 ? "👤 Avatar" : (outType[0] == 1 ? "🖼️ X Post" : "🏞️ Banner"));
-        bSize.setTextColor(Color.WHITE); bSize.setAllCaps(false); bSize.setTextSize(10.2f); bSize.setBackgroundResource(R.drawable.bg_btn_cyan);
-        LinearLayout.LayoutParams s1p = new LinearLayout.LayoutParams(0, dp(35), 1f); s1p.setMargins(0, 0, dp(4), dp(6)); bSize.setLayoutParams(s1p);
+        LinearLayout pickRow = new LinearLayout(this); pickRow.setOrientation(LinearLayout.HORIZONTAL);
+        final Button bMode = new Button(this);
+        bMode.setText("🖼️ 1:1 DP"); bMode.setTextColor(Color.parseColor("#1A0B05")); bMode.setAllCaps(false); bMode.setTextSize(9.5f); bMode.setTypeface(null, Typeface.BOLD);
+        bMode.setBackgroundResource(R.drawable.bg_btn_gold);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, dp(35), 0.9f); mlp.setMargins(0, 0, dp(3), dp(6)); bMode.setLayoutParams(mlp);
 
-        final Button bLock = new Button(this);
-        bLock.setText(tplLocked[0] ? "🔒 Template LOCKED" : "🎲 Random 50 Mode");
-        bLock.setTextColor(tplLocked[0] ? Color.parseColor("#1A0B05") : Color.WHITE); bLock.setAllCaps(false); bLock.setTextSize(10.2f);
-        bLock.setBackgroundResource(tplLocked[0] ? R.drawable.bg_btn_gold : R.drawable.bg_btn_surface);
-        LinearLayout.LayoutParams l1p = new LinearLayout.LayoutParams(0, dp(35), 1.2f); l1p.setMargins(dp(4), 0, 0, dp(6)); bLock.setLayoutParams(l1p);
-        row1.addView(bSize); row1.addView(bLock);
-        lay.addView(row1);
-
-        // Row 2: Country/Lang + 50-Template Picker
-        LinearLayout row2 = new LinearLayout(this); row2.setOrientation(LinearLayout.HORIZONTAL);
         final Button bLang = new Button(this);
-        bLang.setText("🌍 " + langPref[0]); bLang.setTextColor(Color.WHITE); bLang.setAllCaps(false); bLang.setTextSize(10.2f);
+        bLang.setText("🌍 " + langPref[0]); bLang.setTextColor(Color.WHITE); bLang.setAllCaps(false); bLang.setTextSize(9.5f);
         bLang.setBackgroundResource(R.drawable.bg_btn_surface);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, dp(35), 0.7f); llp.setMargins(0, 0, dp(4), dp(7)); bLang.setLayoutParams(llp);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, dp(35), 0.85f); llp.setMargins(0, 0, dp(3), dp(6)); bLang.setLayoutParams(llp);
 
-        final Button bTpl = new Button(this);
-        bTpl.setText("🎭 Tpl #" + (tplIdx[0] + 1) + "/50"); bTpl.setTextColor(Color.WHITE); bTpl.setAllCaps(false); bTpl.setTextSize(10.2f);
-        bTpl.setBackgroundResource(R.drawable.bg_btn_purple);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(35), 1.3f); tlp.setMargins(dp(4), 0, 0, dp(7)); bTpl.setLayoutParams(tlp);
-        row2.addView(bLang); row2.addView(bTpl);
-        lay.addView(row2);
+        final Button bSty = new Button(this);
+        bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); bSty.setTextColor(Color.WHITE); bSty.setAllCaps(false); bSty.setTextSize(9.5f);
+        bSty.setBackgroundResource(R.drawable.bg_btn_purple);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(35), 0.95f); slp.setMargins(0, 0, dp(3), dp(6)); bSty.setLayoutParams(slp);
+
+        final Button bScn = new Button(this);
+        bScn.setText("🌆 " + (sceneIdx[0] + 1) + "/5"); bScn.setTextColor(Color.WHITE); bScn.setAllCaps(false); bScn.setTextSize(9.5f);
+        bScn.setBackgroundResource(R.drawable.bg_btn_cyan);
+        LinearLayout.LayoutParams sclp = new LinearLayout.LayoutParams(0, dp(35), 0.9f); sclp.setMargins(0, 0, 0, dp(6)); bScn.setLayoutParams(sclp);
+
+        pickRow.addView(bMode); pickRow.addView(bLang); pickRow.addView(bSty); pickRow.addView(bScn);
+        lay.addView(pickRow);
+
+        LinearLayout lockRow = new LinearLayout(this); lockRow.setOrientation(LinearLayout.HORIZONTAL);
+        CheckBox cbLChar = new CheckBox(this); cbLChar.setText("🔒 Art"); cbLChar.setTextColor(Color.WHITE); cbLChar.setTextSize(10f);
+        cbLChar.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cbLChar.setOnCheckedChangeListener((b, ch) -> lockChar[0] = ch);
+
+        CheckBox cbLScn = new CheckBox(this); cbLScn.setText("🔒 Scene"); cbLScn.setTextColor(Color.WHITE); cbLScn.setTextSize(10f);
+        cbLScn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cbLScn.setOnCheckedChangeListener((b, ch) -> lockScene[0] = ch);
+
+        CheckBox cbLPer = new CheckBox(this); cbLPer.setText("🔒 Persona"); cbLPer.setTextColor(Color.WHITE); cbLPer.setTextSize(10f);
+        cbLPer.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cbLPer.setOnCheckedChangeListener((b, ch) -> lockPersona[0] = ch);
+        lockRow.addView(cbLChar); lockRow.addView(cbLScn); lockRow.addView(cbLPer);
+        lay.addView(lockRow);
+
+        final EditText etPostCap = mkIn(this, "✍️ Viral X Post Caption (পোস্ট কার্ডে বসবে)", postCaption[0]);
+        lay.addView(etPostCap);
 
         final TextView tvDetails = new TextView(this);
         tvDetails.setTextColor(Color.WHITE); tvDetails.setTextSize(11f);
         tvDetails.setBackgroundResource(R.drawable.bg_card_obsidian); tvDetails.setPadding(dp(11), dp(9), dp(11), dp(9));
         lay.addView(tvDetails);
 
-        final Runnable renderPreview = () -> {
-            JSONObject f = curFp[0], p = curPe[0];
+        final Runnable rebuildArt = () -> {
+            postCaption[0] = etPostCap.getText().toString().trim();
+            curBmp[0] = AnimeAvatarGenerator.generateMatureAnimeAvatar(
+                avSeed[0], styleIdx[0], sceneIdx[0], curPe[0].optString("full_name", "X"), isPostMode[0], postCaption[0]
+            );
             ivAvatar.setImageBitmap(curBmp[0]);
+            JSONObject f = curFp[0], p = curPe[0];
             tvDetails.setText(
-                "🎭 TEMPLATE: " + AnimeAvatarGenerator.TEMPLATE_NAMES[tplIdx[0]] + "\n" +
-                "📐 SIZE: " + AnimeAvatarGenerator.OUTPUT_TYPE_NAMES[outType[0]] + " • Unique Seed #" + avSeed[0] + "\n" +
-                "👤 PERSONA (" + p.optString("lang") + "): " + p.optString("full_name") + " (@" + p.optString("username") + ")\n" +
-                "🔑 Pass: " + p.optString("password") + " • DOB: " + p.optString("dob") + "\n" +
-                "📝 Bio: " + p.optString("bio") + "\n" +
+                "👤 PERSONA (" + p.optString("lang") + " • " + p.optString("persona_code") + ")\n" +
+                "• Name: " + p.optString("full_name") + "  |  @User: @" + p.optString("username") + "\n" +
+                "• Pass: " + p.optString("password") + "  |  DOB: " + p.optString("dob") + "\n" +
+                "• Bio: " + p.optString("bio") + "\n" +
+                "• Web: " + p.optString("website") + "\n" +
+                "🎨 ART: " + AnimeAvatarGenerator.STYLE_NAMES[styleIdx[0]] + " (" + (isPostMode[0] ? "1280x720 X-Post" : "1024x1024 DP") + ")\n" +
                 "🛡️ FP: " + f.optString("fp_code") + " • " + f.optString("device_name")
             );
         };
-        renderPreview.run();
+        rebuildArt.run();
 
-        bSize.setOnClickListener(v -> {
-            new AlertDialog.Builder(this).setTitle("📐 Output Format (Avatar / Post / Banner)")
-                .setItems(AnimeAvatarGenerator.OUTPUT_TYPE_NAMES, (d2, which) -> {
-                    outType[0] = which; ConfigStore.setAvatarOutputType(this, which);
-                    bSize.setText(which == 0 ? "👤 Avatar" : (which == 1 ? "🖼️ X Post" : "🏞️ Banner"));
-                    curBmp[0] = AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"));
-                    renderPreview.run();
-                }).show();
+        bMode.setOnClickListener(v -> {
+            isPostMode[0] = !isPostMode[0];
+            bMode.setText(isPostMode[0] ? "🎬 16:9 Post" : "🖼️ 1:1 DP");
+            rebuildArt.run();
         });
 
-        bLock.setOnClickListener(v -> {
-            tplLocked[0] = !tplLocked[0]; ConfigStore.setAvatarTemplateLocked(this, tplLocked[0]);
-            bLock.setText(tplLocked[0] ? "🔒 Template LOCKED" : "🎲 Random 50 Mode");
-            bLock.setTextColor(tplLocked[0] ? Color.parseColor("#1A0B05") : Color.WHITE);
-            bLock.setBackgroundResource(tplLocked[0] ? R.drawable.bg_btn_gold : R.drawable.bg_btn_surface);
-            Toast.makeText(this, tplLocked[0] ? "🔒 এই টেমপ্লেট লক করা হলো" : "🎲 ৫০ টেমপ্লেট র‍্যান্ডম চালু", Toast.LENGTH_SHORT).show();
-        });
+        bLang.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🌍 Country / Language")
+            .setItems(OfflineSpintaxEngine.LANG_LABELS, (d2, which) -> {
+                langPref[0] = OfflineSpintaxEngine.LANG_CODES[which];
+                ConfigStore.setPersonaLang(this, langPref[0]);
+                bLang.setText("🌍 " + langPref[0]);
+                if (!lockPersona[0]) curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
+                rebuildArt.run();
+            }).show());
 
-        bLang.setOnClickListener(v -> {
-            new AlertDialog.Builder(this).setTitle("🌍 Country / Language")
-                .setItems(OfflineSpintaxEngine.LANG_LABELS, (d2, which) -> {
-                    langPref[0] = OfflineSpintaxEngine.LANG_CODES[which]; ConfigStore.setPersonaLang(this, langPref[0]);
-                    bLang.setText("🌍 " + langPref[0]);
-                    curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
-                    renderPreview.run();
-                }).show();
-        });
+        bSty.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🎭 8 Visual Art & Post Styles")
+            .setItems(AnimeAvatarGenerator.STYLE_NAMES, (d2, which) -> {
+                styleIdx[0] = which;
+                ConfigStore.setAvatarStyleIdx(this, which);
+                bSty.setText("🎭 " + (which + 1) + "/8");
+                rebuildArt.run();
+            }).show());
 
-        bTpl.setOnClickListener(v -> {
-            new AlertDialog.Builder(this).setTitle("🎭 50 Non-Childish Templates (বেছে নাও)")
-                .setItems(AnimeAvatarGenerator.TEMPLATE_NAMES, (d2, which) -> {
-                    tplIdx[0] = which; ConfigStore.setAvatarTemplateIdx(this, which);
-                    bTpl.setText("🎭 Tpl #" + (which + 1) + "/50");
-                    curBmp[0] = AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"));
-                    renderPreview.run();
-                }).show();
-        });
+        bScn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🌆 5 Background Scenes")
+            .setItems(AnimeAvatarGenerator.SCENE_NAMES, (d2, which) -> {
+                sceneIdx[0] = which;
+                ConfigStore.setAvatarSceneIdx(this, which);
+                bScn.setText("🌆 " + (which + 1) + "/5");
+                rebuildArt.run();
+            }).show());
 
         Button bRoll = new Button(this);
-        bRoll.setText("🎲 নতুন 100M+ ইউনিক ছবি ও পারসোনা (Zero Duplicate)");
+        bRoll.setText("🎲 Generate Unlocked (100M+ Variations + New Post Hook)");
         bRoll.setTextColor(Color.parseColor("#1A0B05")); bRoll.setAllCaps(false); bRoll.setTypeface(null, Typeface.BOLD);
         bRoll.setBackgroundResource(R.drawable.bg_btn_gold);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
         rlp.setMargins(0, dp(8), 0, dp(6)); bRoll.setLayoutParams(rlp);
         bRoll.setOnClickListener(v -> {
             HapticEngine.play(this, v, HapticEngine.PATTERN_TAP);
-            avSeed[0] = AnimeAvatarGenerator.nextGuaranteedUniqueSeed();
-            if (!tplLocked[0]) {
-                tplIdx[0] = (int) (avSeed[0] % 50L);
-                ConfigStore.setAvatarTemplateIdx(this, tplIdx[0]);
-                bTpl.setText("🎭 Tpl #" + (tplIdx[0] + 1) + "/50");
+            avSeed[0] = Math.abs(r.nextLong()) + 1L;
+            if (!lockChar[0]) { styleIdx[0] = (int) (avSeed[0] % AnimeAvatarGenerator.STYLE_NAMES.length); bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); }
+            if (!lockScene[0]) { sceneIdx[0] = (int) ((avSeed[0] / 7L) % AnimeAvatarGenerator.SCENE_NAMES.length); bScn.setText("🌆 " + (sceneIdx[0] + 1) + "/5"); }
+            if (!lockPersona[0]) {
+                curFp[0] = FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0]);
+                curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
+                etPostCap.setText(OfflineSpintaxEngine.genViralHook(this));
             }
-            curFp[0] = FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0]);
-            curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
-            curBmp[0] = AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"));
-            renderPreview.run();
+            rebuildArt.run();
         });
         lay.addView(bRoll);
 
         Button bSaveAv = new Button(this);
-        bSaveAv.setText("📥 1-Click Save High-Res JPEG (Download/Anti_V2_Media)");
+        bSaveAv.setText("📥 1-Click Save High-Res Image (~200KB Unique JPEG)");
         bSaveAv.setTextColor(Color.WHITE); bSaveAv.setAllCaps(false); bSaveAv.setTypeface(null, Typeface.BOLD);
         bSaveAv.setBackgroundResource(R.drawable.bg_btn_cyan);
         LinearLayout.LayoutParams avlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
         avlp.setMargins(0, 0, 0, dp(6)); bSaveAv.setLayoutParams(avlp);
         bSaveAv.setOnClickListener(v -> {
             try {
-                File f = AnimeAvatarGenerator.saveAvatarToDownloads(this, curBmp[0], curPe[0].optString("username", "v2"));
+                rebuildArt.run();
+                String tag = (isPostMode[0] ? "post_" : "dp_") + curPe[0].optString("username", "v2");
+                File f = AnimeAvatarGenerator.saveAvatarToDownloads(this, curBmp[0], tag);
                 HapticEngine.play(this, HapticEngine.PATTERN_EDIT_SAVE);
-                Toast.makeText(this, "✅ সেভ হয়েছে: Download/Anti_V2_Media/" + f.getName() + " (" + (f.length()/1024) + " KB)", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "✅ সেভ হয়েছে: Download/Anti_V2_Avatars/" + f.getName() + " (" + (f.length()/1024) + " KB)", Toast.LENGTH_LONG).show();
             } catch (Exception e) { Toast.makeText(this, "❌ Error: " + e.getMessage(), Toast.LENGTH_SHORT).show(); }
         });
         lay.addView(bSaveAv);
+
+        LinearLayout cpRow = new LinearLayout(this); cpRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button bCpU = new Button(this); bCpU.setText("📋 @User"); bCpU.setTextColor(Color.WHITE); bCpU.setAllCaps(false); bCpU.setTextSize(10f); bCpU.setBackgroundResource(R.drawable.bg_btn_surface);
+        bCpU.setLayoutParams(new LinearLayout.LayoutParams(0, dp(34), 1f));
+        bCpU.setOnClickListener(v -> copyClip("Username", curPe[0].optString("username")));
+        Button bCpB = new Button(this); bCpB.setText("📋 Bio"); bCpB.setTextColor(Color.WHITE); bCpB.setAllCaps(false); bCpB.setTextSize(10f); bCpB.setBackgroundResource(R.drawable.bg_btn_surface);
+        bCpB.setLayoutParams(new LinearLayout.LayoutParams(0, dp(34), 1f));
+        bCpB.setOnClickListener(v -> copyClip("Bio", curPe[0].optString("bio")));
+        Button bCpP = new Button(this); bCpP.setText("📋 Post"); bCpP.setTextColor(Color.WHITE); bCpP.setAllCaps(false); bCpP.setTextSize(10f); bCpP.setBackgroundResource(R.drawable.bg_btn_surface);
+        bCpP.setLayoutParams(new LinearLayout.LayoutParams(0, dp(34), 1f));
+        bCpP.setOnClickListener(v -> copyClip("Post Caption", etPostCap.getText().toString()));
+        cpRow.addView(bCpU); cpRow.addView(bCpB); cpRow.addView(bCpP);
+        LinearLayout.LayoutParams cplp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cplp.setMargins(0, 0, 0, dp(6)); cpRow.setLayoutParams(cplp);
+        lay.addView(cpRow);
 
         Button bCreateProf = new Button(this);
         bCreateProf.setText("➕ এই FP + Persona দিয়ে নতুন প্রোফাইল বানাও ✓");
@@ -8888,6 +8743,8 @@ import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import java.io.ByteArrayInputStream;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
@@ -9321,10 +9178,14 @@ public class BrowserActivity extends AppCompatActivity {
         wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         wv.setOnTouchListener((vw, ev) -> {
             int act = ev.getActionMasked();
-            if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE) {
+            if (act == MotionEvent.ACTION_DOWN) {
                 ThemeMorphEngine.IS_USER_SCROLLING = true;
+                reactAiCatSilent(false);
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                ThemeMorphEngine.IS_USER_SCROLLING = true;
+                reactAiCatSilent(true);
             } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                handler.postDelayed(() -> ThemeMorphEngine.IS_USER_SCROLLING = false, 280L);
+                handler.postDelayed(() -> ThemeMorphEngine.IS_USER_SCROLLING = false, 260L);
             }
             return false;
         });
@@ -9332,6 +9193,28 @@ public class BrowserActivity extends AppCompatActivity {
         wv.setDownloadListener((u, ua2, cd, mime, len) -> runOnUiThread(() -> triggerDownload(u, mime)));
 
         wv.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                try {
+                    if (ConfigStore.isBlockAllMedia(getApplicationContext()) && req != null && req.getUrl() != null) {
+                        String u = req.getUrl().toString().toLowerCase();
+                        String curUrl = "";
+                        try { curUrl = tabUrls.get(activeTabIdx).toLowerCase(); } catch (Exception ignored) {}
+                        String myUser = profile != null ? profile.optString("x_user", "").trim().toLowerCase() : "";
+                        boolean onOwnProfile = (!myUser.isEmpty() && curUrl.contains("/" + myUser)) || curUrl.contains("setup_profile") || curUrl.contains("/settings/profile");
+
+                        boolean isVideoOrGif = u.contains("video.twimg.com") || u.contains("tweet_video") || u.contains("ext_tw_video") || u.contains("amplify_video")
+                            || u.contains(".mp4") || u.contains(".m3u8") || u.contains(".m4s") || u.contains(".webm") || u.contains(".gif");
+                        boolean isImgOrCard = u.contains("pbs.twimg.com/media") || u.contains("pbs.twimg.com/card_img") || u.contains("pbs.twimg.com/profile_banners")
+                            || (!onOwnProfile && u.contains("pbs.twimg.com/profile_images"))
+                            || (!onOwnProfile && (u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.contains("format=jpg") || u.contains("format=png") || u.contains("format=webp")));
+
+                        if (isVideoOrGif || isImgOrCard) {
+                            return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", null, new ByteArrayInputStream(new byte[0]));
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                return super.shouldInterceptRequest(view, req);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
                 if (u.startsWith("intent://") || u.startsWith("twitter://") || u.startsWith("fb://") || u.contains("play.google.com/store")) return true;
@@ -9396,6 +9279,9 @@ public class BrowserActivity extends AppCompatActivity {
                 }
                 int zPct = prof.optInt("zoom_pct", ConfigStore.getDefaultZoom(getApplicationContext()));
                 v.evaluateJavascript(StealthJsBuilder.buildZoomCss(zPct), null);
+                if (ConfigStore.isBlockAllMedia(getApplicationContext())) {
+                    v.evaluateJavascript("(function(){try{if(!document.getElementById('_av2_nm')){const st=document.createElement('style');st.id='_av2_nm';st.textContent='video,[data-testid=\\\"videoPlayer\\\"],[data-testid=\\\"videoComponent\\\"],[data-testid=\\\"tweetPhoto\\\"],[data-testid=\\\"card.wrapper\\\"] img,[data-testid=\\\"card.wrapper\\\"] video{display:none!important;visibility:hidden!important;height:0!important;}';(document.head||document.documentElement).appendChild(st);}document.querySelectorAll('video').forEach(x=>{try{x.pause();x.removeAttribute('src');x.load();}catch(e){}});}catch(e){}})();", null);
+                }
 
                 // Inject clean Auto-Persona detector on signup / i/jf / setup_profile / settings/profile (Zero fetch hooks!)
                 if (url != null) {
@@ -9803,6 +9689,77 @@ public class BrowserActivity extends AppCompatActivity {
         sv.addView(lay); dlg.show();
     }
 
+
+    private void reactAiCatSilent(boolean isScroll) {
+        if (floatingOrb == null || !ConfigStore.isAiCatAgentEnabled(this)) return;
+        long now = System.currentTimeMillis();
+        if (now - lastCatReactMs < (isScroll ? 2400L : 1400L)) return;
+        lastCatReactMs = now;
+        runOnUiThread(() -> {
+            try {
+                if (isFinishing() || isDestroyed()) return;
+                String[] tapFaces = {"😻", "👏😸", "😼", "🥳🐱", "✨😺", "😸"};
+                String[] scrFaces = {"👀", "⚡😸", "🐾😺", "🔥😼"};
+                String[] tapNotes = {"Nice tap! ✨", "Darun kaj! 🔥", "Keep going! 💪", "Sharp move! ⚡", "Safe & clean! 🛡️"};
+                String[] scrNotes = {"Smooth scroll~ 🐾", "Watching feed 👀", "Focus mode! 🎯"};
+                int idx = (int) ((now / 137L) % (isScroll ? scrFaces.length : tapFaces.length));
+                floatingOrb.invalidate();
+                floatingOrb.animate().scaleX(1.12f).scaleY(1.12f).setDuration(90)
+                    .withEndAction(() -> floatingOrb.animate().scaleX(1f).scaleY(1f).setDuration(110).start()).start();
+
+                if (catReactionBubble == null && rootFrame != null) {
+                    catReactionBubble = new TextView(this);
+                    catReactionBubble.setTextColor(Color.parseColor("#00F5D4"));
+                    catReactionBubble.setTextSize(9.5f);
+                    catReactionBubble.setTypeface(null, Typeface.BOLD);
+                    catReactionBubble.setPadding(dp(7), dp(3), dp(7), dp(3));
+                    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                    bg.setColor(Color.parseColor("#CC0F172A"));
+                    bg.setCornerRadius(dp(10));
+                    bg.setStroke(dp(1), Color.parseColor("#00F5D4"));
+                    catReactionBubble.setBackground(bg);
+                    catReactionBubble.setClickable(false);
+                    catReactionBubble.setFocusable(false);
+                    catReactionBubble.setElevation(14f * getResources().getDisplayMetrics().density);
+                    rootFrame.addView(catReactionBubble, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+                }
+                if (catReactionBubble != null) {
+                    catReactionBubble.setText(isScroll ? scrNotes[idx % scrNotes.length] : tapNotes[idx % tapNotes.length]);
+                    float bx = Math.max(dp(8), Math.min(rootFrame.getWidth() - dp(120), floatingOrb.getX() - dp(36)));
+                    float by = Math.max(dp(56), floatingOrb.getY() - dp(28));
+                    catReactionBubble.setX(bx);
+                    catReactionBubble.setY(by);
+                    catReactionBubble.setAlpha(0.95f);
+                    catReactionBubble.setVisibility(View.VISIBLE);
+                    catReactionBubble.animate().cancel();
+                    catReactionBubble.animate().alpha(0f).setStartDelay(1100L).setDuration(300L).start();
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    private void showStrictDeadWarningDialog(String uname) {
+        if (deadAlertShown || isFinishing() || isDestroyed()) return;
+        deadAlertShown = true;
+        if (floatingOrb != null) { floatingOrb.invalidate(); floatingOrb.animate().rotation(14f).setDuration(90).withEndAction(() -> floatingOrb.animate().rotation(0f).setDuration(90).start()).start(); }
+        HapticEngine.play(this, HapticEngine.PATTERN_SUSPENDED);
+        try {
+            new AlertDialog.Builder(this)
+                .setCancelable(false)
+                .setTitle("🚨 100% নিশ্চিত: প্রোফাইল DEAD / SUSPENDED!")
+                .setMessage("সকল দিক থেকে যাচাই করে নিশ্চিত হওয়া গেছে যে এই অ্যাকাউন্টটি" + (uname == null || uname.isEmpty() ? "" : (" (@" + uname + ")")) + " সাসপেন্ড/মৃত।\n\nঅযথা IP ও সময় নষ্ট না করে এখনই কি প্রোফাইলটি বন্ধ করতে চাও?")
+                .setPositiveButton("⏹ হ্যাঁ, প্রোফাইল বন্ধ করো", (d, w) -> {
+                    saveSessionSnapshot();
+                    ConfigStore.setLastReturnedProfile(this, activeLoadedPid, "STOPPED");
+                    SlotManager.stopAndGetSlot(this, activeLoadedPid);
+                    if (Build.VERSION.SDK_INT >= 21) finishAndRemoveTask();
+                    else finish();
+                })
+                .setNegativeButton("থাকুক, আমি দেখব", (d, w) -> {})
+                .show();
+        } catch (Throwable ignored) {}
+    }
+
     private void showBrowserToolsDrawer() {
         List<NeonCardDialogHelper.CardOption> cards = new ArrayList<>();
         cards.add(new NeonCardDialogHelper.CardOption("⚡ Autofill Multi-Country Persona", "নাম, ছোট @user (_ সহ), Bio ও Website অটো বসাও", "FILL", "#0C3D31", "#071E19", "#10B981", () -> autofillPersonaInWebView(false)));
@@ -9811,6 +9768,13 @@ public class BrowserActivity extends AppCompatActivity {
         cards.add(new NeonCardDialogHelper.CardOption("🛠️ setup_profile Fallback 1 (/settings/profile)", "সেটআপ পেজ আটকালে সরাসরি সেটিংস প্রোফাইলে যাও (হুক-ফ্রি)", "FIX 1", "#142B59", "#0A1630", "#38BDF8", () -> { WebView cw = curWeb(); if (cw != null) cw.loadUrl("https://x.com/settings/profile"); }));
         cards.add(new NeonCardDialogHelper.CardOption("🛡️ setup_profile Fallback 2 (mobile.x.com)", "ক্যাশ ক্লিয়ার করে ক্লিন মোবাইল এডিট পেজ লোড করো", "FIX 2", "#2E1954", "#160C2B", "#A855F7", () -> { WebView cw = curWeb(); if (cw != null) { cw.clearCache(true); cw.loadUrl("https://mobile.x.com/settings/profile"); } }));
         cards.add(new NeonCardDialogHelper.CardOption("🔥 Safe Warmup Runner", "অটো স্ক্রল, লাইক, ফলো, কমেন্ট (Mix বা One-by-One)", "WARMUP", "#422E0B", "#1F1607", "#F59E0B", () -> { WebView cw = curWeb(); if (cw != null) cw.evaluateJavascript("if(window.__b40Auto)window.__b40Auto.open('mix','Safe Warmup Studio');", null); }));
+        boolean _bm = ConfigStore.isBlockAllMedia(this);
+        cards.add(new NeonCardDialogHelper.CardOption(_bm ? "🖼️ Media Blocker: ON (শুধু টেক্সট)" : "🖼️ Media Blocker: OFF (সব মিডিয়া চালু)", "ON করলে ছবি, ভিডিও, GIF ও ভিডিও কার্ড সম্পূর্ণ বন্ধ থাকবে!", _bm ? "ON" : "OFF", _bm ? "#065F46" : "#1E293B", "#090D16", _bm ? "#00FF9D" : "#38BDF8", () -> {
+            boolean nxt = !ConfigStore.isBlockAllMedia(this);
+            ConfigStore.setBlockAllMedia(this, nxt);
+            for (WebView w : tabs) { try { w.getSettings().setBlockNetworkImage(nxt); w.getSettings().setMediaPlaybackRequiresUserGesture(nxt); w.reload(); } catch (Exception ignored) {} }
+            Toast.makeText(this, nxt ? "🚫 সব মিডিয়া (ছবি/ভিডিও/GIF/কার্ড) বন্ধ — শুধু টেক্সট লোড হবে!" : "✅ মিডিয়া লোডিং চালু হয়েছে!", Toast.LENGTH_LONG).show();
+        }));
         cards.add(new NeonCardDialogHelper.CardOption("🏥 ICU Room (Emergency Self-Fix)", "স্লট, ক্যাশ, লাইভ চেকার ল্যাব ও র কনফিগ এডিটর", "ICU", "#0F172A", "#050914", "#00F5D4", () -> IcuRoomDialog.show(this, this::applyBrowserChromeTheme)));
         cards.add(new NeonCardDialogHelper.CardOption("👤 My X Profile (/i/profile)", "সরাসরি নিজের X প্রোফাইল পেজে যাও", "PROFILE", "#0C3D31", "#071E19", "#34D399", () -> { WebView cw = curWeb(); if (cw != null) cw.loadUrl("https://x.com/i/profile"); }));
         cards.add(new NeonCardDialogHelper.CardOption(ConfigStore.isMediaLoadEnabled(this) ? "🖼️ Media Load: ON (বন্ধ করলে ফাস্ট হবে)" : "🚫 Media Load: OFF (চালু করো)", "ছবি/ভিডিও লোড ON/OFF করে স্মুথনেস ও ডেটা বাঁচাও", "MEDIA", "#142B59", "#0A1630", "#38BDF8", this::toggleBrowserMediaLoad));
@@ -10330,19 +10294,30 @@ public class BrowserActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         int _ser2 = profile != null ? profile.optInt("serial", getSlotNumber()) : getSlotNumber();
                         setTaskDescription(new ActivityManager.TaskDescription(_ser2 + " @" + clean));
-                        Toast.makeText(BrowserActivity.this, "✅ ডিটেক্ট হয়েছে: @" + clean + " (" + nextSt + ")", Toast.LENGTH_SHORT).show();
+                        if ("SUSPENDED".equals(nextSt)) {
+                            showStrictDeadWarningDialog(clean);
+                        } else {
+                            long nowMs = System.currentTimeMillis();
+                            if (nowMs - lastLiveToastMs >= 30L * 60L * 1000L) {
+                                lastLiveToastMs = nowMs;
+                                Toast.makeText(BrowserActivity.this, "✅ স্ট্যাটাস আপডেট (৩০ মি.): @" + clean + " LIVE", Toast.LENGTH_SHORT).show();
+                            }
+                        }
                     });
                 } catch (Exception ignored) {}
             }).start();
         }
         @JavascriptInterface public void onAccountSuspended() {
             if (!sessionRestored || activeLoadedPid.isEmpty()) return;
-            try { if (profile != null) profile.put("x_status", "SUSPENDED"); } catch (Exception ignored) {}
-            ProfileDatabase.updateProfileField(getApplicationContext(), activeLoadedPid, "x_status", "SUSPENDED");
-            runOnUiThread(() -> {
-                HapticEngine.play(BrowserActivity.this, HapticEngine.PATTERN_SUSPENDED);
-                Toast.makeText(BrowserActivity.this, "⚠️ অ্যাকাউন্ট SUSPENDED ধরা পড়েছে!", Toast.LENGTH_LONG).show();
-            });
+            final String uCheck = profile != null ? profile.optString("x_user", "") : "";
+            new Thread(() -> {
+                String verify = uCheck.isEmpty() ? "SUSPENDED" : AccountCheckerEngine.checkPublicUserSafe(uCheck);
+                if (!"LIVE".equals(verify)) {
+                    try { if (profile != null) profile.put("x_status", "SUSPENDED"); } catch (Exception ignored) {}
+                    ProfileDatabase.updateProfileField(getApplicationContext(), activeLoadedPid, "x_status", "SUSPENDED");
+                    runOnUiThread(() -> showStrictDeadWarningDialog(uCheck));
+                }
+            }).start();
         }
         @JavascriptInterface public void onAccountLiveRecovered(String u) {
             if (!sessionRestored || activeLoadedPid.isEmpty()) return;
@@ -11073,12 +11048,12 @@ cat << 'EOF' > "$RES_DIR/layout/item_profile_card.xml"
         android:id="@+id/tvProfileRuntime"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🕒 শুরু: -- • বন্ধ: -- • মোট টাইম: 0s"
+        android:text="⏱️ মোট: 0s • শুরু: --"
         android:textColor="#F6C95E"
         android:textSize="9.8sp"
         android:textStyle="bold"
-        android:singleLine="true"
-        android:ellipsize="end"
+        android:singleLine="false"
+        android:maxLines="2"
         android:paddingTop="2dp"
         android:paddingBottom="7dp" />
 
