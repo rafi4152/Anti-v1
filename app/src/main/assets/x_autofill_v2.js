@@ -7,229 +7,179 @@
     return p.includes("/i/flow/") || p.includes("/i/jf/") || p.includes("signup") || p.includes("setup_profile") || p.includes("/settings/profile");
   }
 
+  function isVisible(el) {
+    if (!el || el.disabled || el.readOnly) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 20 && r.height > 12 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none";
+  }
+
+  function findVisibleStepInputs() {
+    const allInputs = [...document.querySelectorAll("input, textarea")].filter(isVisible);
+    let nameEl = null, userEl = null, passEl = null, bioEl = null, webEl = null;
+    const bodyLow = (document.body?.innerText || "").slice(0, 800).toLowerCase();
+    const isUsernameScreen = bodyLow.includes("username") || bodyLow.includes("what should we call you") || location.pathname.toLowerCase().includes("username");
+
+    for (const el of allInputs) {
+      const nm = (el.getAttribute("name") || "").toLowerCase();
+      const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+      const tp = (el.getAttribute("type") || "text").toLowerCase();
+      const dt = (el.getAttribute("data-testid") || "").toLowerCase();
+      const ph = (el.getAttribute("placeholder") || "").toLowerCase();
+
+      if (nm.includes("email") || ac.includes("email") || tp === "email" || nm.includes("phone") || nm.includes("verif") || nm.includes("code") || tp === "tel") {
+        continue;
+      }
+      if (tp === "password" || nm.includes("password")) {
+        passEl = el;
+      } else if (el.tagName === "TEXTAREA" || nm.includes("description") || dt.includes("bio")) {
+        bioEl = el;
+      } else if (tp === "url" || nm === "url" || ph.includes("website")) {
+        webEl = el;
+      } else if (nm === "username" || ac === "username" || ph.includes("username") || (isUsernameScreen && (nm === "text" || tp === "text"))) {
+        userEl = el;
+      } else if (nm === "name" || nm === "displayname" || ac === "name") {
+        nameEl = el;
+      }
+    }
+    return { nameEl, userEl, passEl, bioEl, webEl };
+  }
+
   function setReactVal(el, val) {
     if (!el || !val) return false;
     try {
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, "value");
       el.focus();
-      if (desc && desc.set) desc.set.call(el, val); else el.value = val;
+      if (desc && desc.set) desc.set.call(el, val);
+      else el.value = val;
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     } catch (e) { return false; }
   }
 
-  function setSelectVal(sel, valStr) {
-    if (!sel) return false;
+  function watchSetupProfileError() {
     try {
-      const opts = [...sel.options];
-      const match = opts.find(o => o.value === valStr || o.text.toLowerCase().includes(valStr.toLowerCase()));
-      if (match) {
-        sel.value = match.value;
-        sel.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
+      const p = (location.pathname || "").toLowerCase();
+      if (!p.includes("setup_profile") && !p.includes("/settings/profile")) return;
+      const txt = (document.body?.innerText || "").slice(0, 700).toLowerCase();
+      if (txt.includes("something went wrong") || txt.includes("try reloading")) {
+        const tries = parseInt(sessionStorage.getItem("_av2_sp_tries") || "0", 10);
+        if (tries === 0) {
+          sessionStorage.setItem("_av2_sp_tries", "1");
+          location.replace("https://x.com/settings/profile");
+        } else if (tries === 1) {
+          sessionStorage.setItem("_av2_sp_tries", "2");
+          location.replace("https://mobile.x.com/settings/profile");
+        }
+      } else if (document.querySelector('input[name="displayName"], textarea[name="description"]')) {
+        sessionStorage.removeItem("_av2_sp_tries");
       }
     } catch (e) {}
-    return false;
   }
 
   let curPersona = null;
-  let creatorActive = false;
-  let followDone = 0;
-  let userRetryCount = 0;
+  let dismissedStepKey = "";
+  let autoFilledStepKey = "";
 
-  function getPersona() {
-    if (curPersona) return curPersona;
+  function fetchPersonaFromNative() {
     try {
       if (window.B40Bridge && window.B40Bridge.getFreshPersonaJson) {
         const raw = window.B40Bridge.getFreshPersonaJson();
-        if (raw) { curPersona = JSON.parse(raw); return curPersona; }
+        if (raw) return JSON.parse(raw);
       }
     } catch (e) {}
-    const r = Math.floor(100 + Math.random() * 899);
-    curPersona = { full_name: "Elena Vega", username: "elena_v" + r, password: "El#" + (10000 + r * 17) + "v!", bio: "Visual curator & design", website: "https://linktr.ee/elena_v" + r, dob: "May 14, 1996" };
+    const rnd = Math.floor(100 + Math.random() * 899);
+    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd, lang: "ES" };
+  }
+
+  function mutateUsername() {
+    if (!curPersona) curPersona = fetchPersonaFromNative();
+    const base = (curPersona.username || "user_v2").replace(/[_-]?\d+$/, "").slice(0, 8);
+    curPersona.username = base + "_" + Math.floor(100 + Math.random() * 899);
     return curPersona;
   }
 
-  function mutateUsername(base) {
-    const clean = (base || "user_x").replace(/\d+$/, "").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 9);
-    const num = Math.floor(10 + Math.random() * 899);
-    return (clean + "_" + num).slice(0, 14);
-  }
+  function fillActiveStepAndSave(p) {
+    if (!p) return;
+    const f = findVisibleStepInputs();
+    let count = 0;
+    if (f.nameEl && setReactVal(f.nameEl, p.full_name)) count++;
+    if (f.userEl && setReactVal(f.userEl, p.username)) count++;
+    if (f.passEl && setReactVal(f.passEl, p.password)) count++;
+    if (f.bioEl  && setReactVal(f.bioEl,  p.bio)) count++;
+    if (f.webEl  && setReactVal(f.webEl,  p.website)) count++;
 
-  function tryAttachAvatarFile() {
-    try {
-      const fileInput = document.querySelector('input[type="file"][accept*="image"]');
-      if (!fileInput || fileInput.dataset.av2Done) return false;
-      if (window.B40Bridge && window.B40Bridge.getGeneratedAvatarBase64) {
-        const b64 = window.B40Bridge.getGeneratedAvatarBase64();
-        if (b64 && b64.length > 200) {
-          const bin = atob(b64);
-          const arr = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-          const file = new File([arr], "avatar_" + Date.now() + ".jpg", { type: "image/jpeg" });
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          fileInput.files = dt.files;
-          fileInput.dataset.av2Done = "1";
-          fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-          return true;
-        }
-      }
-    } catch (e) {}
-    return false;
-  }
-
-  function clickButtonByText(patterns) {
-    const btns = [...document.querySelectorAll('button, [role="button"]')];
-    for (const pat of patterns) {
-      const b = btns.find(el => {
-        if (el.disabled || el.getAttribute("aria-disabled") === "true") return false;
-        const txt = (el.innerText || "").trim();
-        return pat.test(txt);
-      });
-      if (b) { b.click(); return true; }
+    if (count > 0 && window.B40Bridge && window.B40Bridge.savePersonaCreds) {
+      window.B40Bridge.savePersonaCreds(
+        f.nameEl ? (p.full_name || "") : "",
+        f.userEl ? (p.username || "") : "",
+        f.passEl ? (p.password || "") : "",
+        f.bioEl  ? (p.bio || "") : ""
+      );
     }
-    return false;
-  }
-
-  function runCreatorStep() {
-    if (!isTargetRoute()) return;
-    const p = getPersona();
     const st = document.getElementById("_av2_af_st");
-
-    // 1. DOB Selectors (Month, Day, Year)
-    const selects = [...document.querySelectorAll("select")];
-    if (selects.length >= 3) {
-      const parts = (p.dob || "May 14, 1996").replace(",", "").split(/\s+/);
-      setSelectVal(selects[0], parts[0] || "May");
-      setSelectVal(selects[1], parts[1] || "14");
-      setSelectVal(selects[2], parts[2] || "1996");
-    }
-
-    // 2. Name, Password, Bio, Website
-    const nameEl = document.querySelector('input[name="name"], input[name="displayName"], input[autocomplete="name"]');
-    const passEl = document.querySelector('input[name="password"], input[type="password"]');
-    const bioEl  = document.querySelector('textarea[name="description"], textarea[data-testid="bio"]');
-    const webEl  = document.querySelector('input[name="url"], input[type="url"]');
-    if (nameEl && !nameEl.value) setReactVal(nameEl, p.full_name);
-    if (passEl && !passEl.value) setReactVal(passEl, p.password);
-    if (bioEl  && !bioEl.value)  setReactVal(bioEl,  p.bio);
-    if (webEl  && !webEl.value)  setReactVal(webEl,  p.website);
-
-    // 3. Smart @Username Check & Auto-Mutate if X says taken/unavailable!
-    const userEl = document.querySelector('input[name="username"], input[autocomplete="username"]');
-    if (userEl) {
-      const bodyLow = (document.body.innerText || "").toLowerCase();
-      const takenErr = bodyLow.includes("already been taken") || bodyLow.includes("unavailable") || bodyLow.includes("choose another");
-      if (!userEl.value || (takenErr && userRetryCount < 12)) {
-        if (takenErr) {
-          userRetryCount++;
-          p.username = mutateUsername(p.username);
-        }
-        setReactVal(userEl, p.username);
-        if (st) st.textContent = "🎲 @User সেট হয়েছে: @" + p.username + (takenErr ? " (Auto-Retry #" + userRetryCount + ")" : "");
-      }
-    }
-
-    // Save credentials back to Android DB automatically
-    if (window.B40Bridge && window.B40Bridge.savePersonaCreds) {
-      window.B40Bridge.savePersonaCreds(p.full_name || "", p.username || "", p.password || "", p.bio || "");
-    }
-
-    if (!creatorActive) return;
-
-    // 4. Auto Profile Picture Attachment (Fallback: skips if not accepted after attempt)
-    if (tryAttachAvatarFile()) {
-      if (st) st.textContent = "🌸 Auto Avatar যুক্ত হয়েছে!";
-      setTimeout(() => clickButtonByText([/^Apply$/i, /^Next$/i, /^Save$/i]), 900);
-      return;
-    }
-
-    // 5. Auto Follow up to 20 accounts on onboarding follow step
-    const followBtns = [...document.querySelectorAll('[data-testid$="-follow"]')].filter(b => !b.dataset.av2f);
-    if (followBtns.length > 0 && followDone < 20) {
-      const batch = followBtns.slice(0, Math.min(3, 20 - followDone));
-      batch.forEach((b, i) => {
-        b.dataset.av2f = "1";
-        setTimeout(() => { try { b.click(); followDone++; } catch (e) {} }, i * 260);
-      });
-      if (st) st.textContent = "➕ Auto Follow: " + followDone + "/20";
-      if (followDone >= 15) setTimeout(() => clickButtonByText([/^Next$/i, /^Continue$/i]), 1100);
-      return;
-    }
-
-    // 6. Auto Topic Selection
-    const topicChips = [...document.querySelectorAll('[role="checkbox"], [data-testid="TopicPill"]')].filter(el => el.getAttribute("aria-checked") !== "true");
-    if (topicChips.length >= 3) {
-      topicChips.slice(0, 3).forEach((el, i) => setTimeout(() => { try { el.click(); } catch (e) {} }, i * 220));
-      setTimeout(() => clickButtonByText([/^Next$/i, /^Continue$/i]), 950);
-      return;
-    }
-
-    // 7. Auto Skip Passkeys, Notifications & Advance Forward (Never stalls!)
-    const txtLow = (document.body.innerText || "").toLowerCase();
-    if (txtLow.includes("passkey") || txtLow.includes("turn on notifications") || txtLow.includes("allow notifications")) {
-      clickButtonByText([/^Skip for now$/i, /^Not now$/i, /^Cancel$/i, /^Skip$/i]);
-    } else if (!txtLow.includes("verification code") && !txtLow.includes("verify your email") && !txtLow.includes("authenticate")) {
-      clickButtonByText([/^Next$/i, /^Continue$/i, /^Skip for now$/i]);
-    }
+    if (st) st.textContent = count > 0 ? ("✅ এই স্টেপে বসে সেভ হয়েছে (" + count + " ফিল্ড)") : "⚠️ এই স্ক্রিনে বসানোর ইনপুট নেই";
   }
 
-  let dismissedPath = "";
-  function renderCreatorBar() {
+  function renderPopup() {
+    watchSetupProfileError();
     if (!isTargetRoute()) {
       const old = document.getElementById("_av2_af_bar");
       if (old) old.remove();
       return;
     }
-    if (dismissedPath === location.pathname) return;
-    const p = getPersona();
+    const f = findVisibleStepInputs();
+    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.webEl].join("");
+    const hasField = Boolean(f.nameEl || f.userEl || f.passEl || f.bioEl || f.webEl);
+    if (!hasField) {
+      const old = document.getElementById("_av2_af_bar");
+      if (old) old.remove();
+      return;
+    }
+    if (dismissedStepKey === stepKey) return;
+    if (!curPersona) curPersona = fetchPersonaFromNative();
+
+    try {
+      if (window.B40Bridge && window.B40Bridge.isAutoPersonaFillEnabled && window.B40Bridge.isAutoPersonaFillEnabled()) {
+        if (autoFilledStepKey !== stepKey) {
+          autoFilledStepKey = stepKey;
+          setTimeout(() => fillActiveStepAndSave(curPersona), 420);
+        }
+      }
+    } catch (e) {}
 
     let bar = document.getElementById("_av2_af_bar");
     if (!bar) {
       bar = document.createElement("div");
       bar.id = "_av2_af_bar";
-      bar.style.cssText = "position:fixed;left:8px;right:8px;bottom:10px;z-index:2147483647;background:linear-gradient(145deg,#1A120E,#0E0806);color:#FFF7ED;border:1.5px solid #F6C95E;border-radius:16px;padding:9px 11px;box-shadow:0 12px 32px rgba(0,0,0,0.92);font-family:system-ui,sans-serif;font-size:11px;";
+      bar.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483647;background:rgba(15,20,38,0.88);color:#F8FAFC;border:1.5px solid #00F5D4;border-radius:14px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,0.8);font-family:system-ui,sans-serif;font-size:11px;backdrop-filter:blur(6px);";
       bar.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <b style="color:#F6C95E;font-size:11.8px;">🤖 Anti V2 Auto Account Creator</b>
-          <span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:2px 7px;">✕</span>
+          <b style="color:#00F5D4;font-size:11px;">🧬 Smart Step Autofill</b>
+          <span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span>
         </div>
-        <div id="_av2_af_info" style="font-size:10.5px;color:#E6CBB8;margin-bottom:6px;"></div>
+        <div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
         <div style="display:flex;gap:5px;">
-          <button id="_av2_af_auto" style="flex:1.3;background:linear-gradient(135deg,#10B981,#059669);color:#fff;border:0;border-radius:9px;padding:7px 5px;font-weight:900;font-size:11px;">🚀 Auto Create (ON)</button>
-          <button id="_av2_af_fill" style="flex:1;background:linear-gradient(135deg,#F6C95E,#D97706);color:#1A0B05;border:0;border-radius:9px;padding:7px 5px;font-weight:900;font-size:10.8px;">⚡ Fill Only</button>
-          <button id="_av2_af_roll" style="background:#334155;color:#38BDF8;border:1px solid #38BDF8;border-radius:9px;padding:7px 8px;font-weight:800;font-size:10.8px;">🎲</button>
+          <button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button>
+          <button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button>
+          <button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button>
         </div>
-        <div id="_av2_af_st" style="font-size:10px;color:#34D399;margin-top:4px;"></div>
+        <div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>
       `;
       document.body.appendChild(bar);
-      document.getElementById("_av2_af_x").onclick = () => { creatorActive = false; dismissedPath = location.pathname; bar.remove(); };
-      document.getElementById("_av2_af_fill").onclick = () => { creatorActive = false; runCreatorStep(); };
-      document.getElementById("_av2_af_auto").onclick = () => {
-        creatorActive = !creatorActive;
-        const b = document.getElementById("_av2_af_auto");
-        b.textContent = creatorActive ? "⏹ Auto Running..." : "🚀 Auto Create (ON)";
-        b.style.background = creatorActive ? "#EF4444" : "linear-gradient(135deg,#10B981,#059669)";
-        if (creatorActive) runCreatorStep();
-      };
-      document.getElementById("_av2_af_roll").onclick = () => {
-        curPersona = null;
-        getPersona();
-        updateInfo();
-        runCreatorStep();
-      };
+      document.getElementById("_av2_af_x").onclick = () => { dismissedStepKey = stepKey; bar.remove(); };
+      document.getElementById("_av2_af_go").onclick = () => fillActiveStepAndSave(curPersona);
+      document.getElementById("_av2_af_user").onclick = () => { mutateUsername(); updateInfo(); fillActiveStepAndSave(curPersona); };
+      document.getElementById("_av2_af_roll").onclick = () => { curPersona = fetchPersonaFromNative(); updateInfo(); fillActiveStepAndSave(curPersona); };
     }
     function updateInfo() {
-      const el = document.getElementById("_av2_af_info");
-      if (el && curPersona) el.textContent = "👤 " + curPersona.full_name + " • @" + curPersona.username + " • 🔑 " + curPersona.password + " • 📅 " + (curPersona.dob || "1996");
+      const info = document.getElementById("_av2_af_info");
+      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • @" + curPersona.username + " • 🔑 " + curPersona.password;
     }
     updateInfo();
-    if (creatorActive) runCreatorStep();
   }
 
-  setInterval(renderCreatorBar, 1800);
-  setTimeout(renderCreatorBar, 700);
+  setInterval(renderPopup, 1400);
+  setTimeout(renderPopup, 550);
 })();

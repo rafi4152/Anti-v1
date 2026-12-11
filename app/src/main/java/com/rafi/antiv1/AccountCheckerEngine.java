@@ -12,12 +12,19 @@ import java.net.URL;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class AccountCheckerEngine {
     private static final String X_BEARER = "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
     private static final Pattern SCREEN_NAME_PAT = Pattern.compile("\"screen_name\"\\s*:\\s*\"([A-Za-z0-9_]{1,15})\"");
+    private static final ExecutorService POOL = Executors.newCachedThreadPool();
+    private static final int CONN_TO = 3200;
+    private static final int READ_TO = 3600;
 
     public static class Result {
         public String status = "CHECK";
@@ -33,115 +40,111 @@ public class AccountCheckerEngine {
         return sb.toString();
     }
 
-    // Strict Multi-Source Public Account Checker — NEVER returns LIVE from an error JSON mentioning the username!
     public static String checkPublicUserSafe(String username) {
         return checkPublicUserDetailed(username, null);
     }
 
-    public static String checkPublicUserDetailed(String username, StringBuilder trace) {
-        String u = username == null ? "" : username.trim().replace("@", "");
+    // Parallel Multi-Source Consensus Public Check (Completes in ~1.5-5s, hard cap <= 7.5s!)
+    public static String checkPublicUserDetailed(String username, final StringBuilder trace) {
+        final String u = username == null ? "" : username.trim().replace("@", "");
         if (u.isEmpty() || !u.matches("^[A-Za-z0-9_]{1,15}$")) return "CHECK";
 
-        int deadVotes = 0;
-        int liveVotes = 0;
-        boolean explicitSuspended = false;
+        final String ua = FingerprintMatrixEngine.generateValidatedMobileUA();
+        final String q = String.valueOf((char) 34);
 
-        // Rope 1: FxTwitter Public API (distinguishes LIVE vs SUSPENDED vs NOT_FOUND clearly!)
-        try {
-            HttpURLConnection c2 = (HttpURLConnection) new URL("https://api.fxtwitter.com/" + u).openConnection();
-            c2.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Check/2.2)");
-            c2.setConnectTimeout(6500); c2.setReadTimeout(6500);
-            int code2 = c2.getResponseCode();
-            String b2 = readSafe(code2 >= 400 ? c2.getErrorStream() : c2.getInputStream());
-            String low2 = b2.toLowerCase();
-            if (trace != null) trace.append("FxTwitter: HTTP ").append(code2).append("\n");
-            if (code2 == 401 || low2.contains("suspended") || low2.contains("user_suspended")) {
-                explicitSuspended = true;
-                deadVotes += 2;
-            } else if (code2 == 404 || code2 == 410) {
-                deadVotes++;
-            } else if (code2 == 200) {
-                JSONObject j = new JSONObject(b2);
-                JSONObject usr = j.optJSONObject("user");
-                if (j.optInt("code", 0) == 200 && usr != null && !usr.optString("id", "").isEmpty() && usr.optString("screen_name", "").equalsIgnoreCase(u)) {
-                    liveVotes++;
-                } else if (j.optInt("code", 0) == 404 || j.optInt("code", 0) == 401) {
-                    deadVotes++;
+        Future<String> fFx = POOL.submit(() -> {
+            try {
+                HttpURLConnection c2 = (HttpURLConnection) new URL("https://api.fxtwitter.com/" + u).openConnection();
+                c2.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Fast/2.5)");
+                c2.setConnectTimeout(CONN_TO); c2.setReadTimeout(READ_TO);
+                int code2 = c2.getResponseCode();
+                String b2 = readSafe(code2 >= 400 ? c2.getErrorStream() : c2.getInputStream());
+                String low2 = b2.toLowerCase();
+                if (trace != null) synchronized (trace) { trace.append("FxTwitter: HTTP ").append(code2).append("\n"); }
+                if (code2 == 401 || low2.contains("suspended") || low2.contains("user_suspended")) return "EXPLICIT_SUSP";
+                if (code2 == 404 || code2 == 410) return "DEAD";
+                if (code2 == 200) {
+                    JSONObject j = new JSONObject(b2);
+                    JSONObject usr = j.optJSONObject("user");
+                    if (j.optInt("code", 0) == 200 && usr != null && !usr.optString("id", "").isEmpty() && usr.optString("screen_name", "").equalsIgnoreCase(u)) return "LIVE";
+                    if (j.optInt("code", 0) == 404 || j.optInt("code", 0) == 401) return "DEAD";
                 }
+            } catch (Exception e) {
+                if (trace != null) synchronized (trace) { trace.append("FxTwitter err\n"); }
             }
-        } catch (Exception e) { if (trace != null) trace.append("FxTwitter err: ").append(e.getMessage()).append("\n"); }
+            return "NONE";
+        });
 
-        if (explicitSuspended) return "SUSPENDED";
-
-        // Rope 2: Official X Syndication Follow Widget (Returns [] for suspended/deleted accounts!)
-        try {
-            HttpURLConnection c1 = (HttpURLConnection) new URL("https://cdn.syndication.twimg.com/widgets/followbutton/info.json?screen_names=" + u).openConnection();
-            c1.setRequestProperty("User-Agent", FingerprintMatrixEngine.generateValidatedMobileUA());
-            c1.setConnectTimeout(6500); c1.setReadTimeout(6500);
-            int code1 = c1.getResponseCode();
-            String body1 = readSafe(code1 >= 400 ? c1.getErrorStream() : c1.getInputStream()).trim();
-            if (trace != null) trace.append("Syndication: HTTP ").append(code1).append(" len=").append(body1.length()).append("\n");
-            if (code1 == 200) {
-                if ("[]".equals(body1)) {
-                    deadVotes++;
-                } else {
+        Future<String> fSyn = POOL.submit(() -> {
+            try {
+                HttpURLConnection c1 = (HttpURLConnection) new URL("https://cdn.syndication.twimg.com/widgets/followbutton/info.json?screen_names=" + u).openConnection();
+                c1.setRequestProperty("User-Agent", ua);
+                c1.setConnectTimeout(CONN_TO); c1.setReadTimeout(READ_TO);
+                int code1 = c1.getResponseCode();
+                String body1 = readSafe(code1 >= 400 ? c1.getErrorStream() : c1.getInputStream()).trim();
+                if (trace != null) synchronized (trace) { trace.append("Syndication: HTTP ").append(code1).append(" len=").append(body1.length()).append("\n"); }
+                if (code1 == 200) {
+                    if ("[]".equals(body1)) return "DEAD";
                     JSONArray arr = new JSONArray(body1);
-                    if (arr.length() > 0 && arr.optJSONObject(0) != null && !arr.optJSONObject(0).optString("id", "").isEmpty() && arr.optJSONObject(0).optString("screen_name", "").equalsIgnoreCase(u)) {
-                        liveVotes++;
-                    }
+                    if (arr.length() > 0 && arr.optJSONObject(0) != null && !arr.optJSONObject(0).optString("id", "").isEmpty() && arr.optJSONObject(0).optString("screen_name", "").equalsIgnoreCase(u)) return "LIVE";
                 }
+            } catch (Exception e) {
+                if (trace != null) synchronized (trace) { trace.append("Syndication err\n"); }
             }
-        } catch (Exception e) { if (trace != null) trace.append("Syndication err: ").append(e.getMessage()).append("\n"); }
+            return "NONE";
+        });
 
-        if (liveVotes >= 2) return "LIVE";
-        if (deadVotes >= 2) return "SUSPENDED";
-
-        // Rope 3: VxTwitter Public Mirror (STRICT JSON parsing — rejects error JSONs!)
-        try {
-            HttpURLConnection c3 = (HttpURLConnection) new URL("https://api.vxtwitter.com/" + u).openConnection();
-            c3.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Check/2.2)");
-            c3.setConnectTimeout(6500); c3.setReadTimeout(6500);
-            int code3 = c3.getResponseCode();
-            String b3 = readSafe(code3 >= 400 ? c3.getErrorStream() : c3.getInputStream());
-            String low3 = b3.toLowerCase();
-            if (trace != null) trace.append("VxTwitter: HTTP ").append(code3).append("\n");
-            if (low3.contains("suspended")) {
-                return "SUSPENDED";
-            } else if (code3 == 404 || code3 == 410 || low3.contains("\"error\"")) {
-                deadVotes++;
-            } else if (code3 == 200 && b3.trim().startsWith("{")) {
-                JSONObject j3 = new JSONObject(b3);
-                if (!j3.has("error") && (j3.optString("screen_name", "").equalsIgnoreCase(u) || j3.optString("user_screen_name", "").equalsIgnoreCase(u))) {
-                    liveVotes++;
+        Future<String> fVx = POOL.submit(() -> {
+            try {
+                HttpURLConnection c3 = (HttpURLConnection) new URL("https://api.vxtwitter.com/" + u).openConnection();
+                c3.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Fast/2.5)");
+                c3.setConnectTimeout(CONN_TO); c3.setReadTimeout(READ_TO);
+                int code3 = c3.getResponseCode();
+                String b3 = readSafe(code3 >= 400 ? c3.getErrorStream() : c3.getInputStream());
+                String low3 = b3.toLowerCase();
+                if (trace != null) synchronized (trace) { trace.append("VxTwitter: HTTP ").append(code3).append("\n"); }
+                if (low3.contains("suspended")) return "EXPLICIT_SUSP";
+                if (code3 == 404 || code3 == 410 || low3.contains("\"error\"")) return "DEAD";
+                if (code3 == 200 && b3.trim().startsWith("{")) {
+                    JSONObject j3 = new JSONObject(b3);
+                    if (!j3.has("error") && (j3.optString("screen_name", "").equalsIgnoreCase(u) || j3.optString("user_screen_name", "").equalsIgnoreCase(u))) return "LIVE";
                 }
+            } catch (Exception e) {
+                if (trace != null) synchronized (trace) { trace.append("VxTwitter err\n"); }
             }
-        } catch (Exception e) { if (trace != null) trace.append("VxTwitter err: ").append(e.getMessage()).append("\n"); }
+            return "NONE";
+        });
 
-        if (deadVotes >= 2) return "SUSPENDED";
+        int liveVotes = 0, deadVotes = 0;
+        String[] verdicts = new String[]{getFast(fFx, 4200), getFast(fSyn, 4200), getFast(fVx, 4200)};
+        for (String v : verdicts) {
+            if ("EXPLICIT_SUSP".equals(v)) return "SUSPENDED";
+            if ("LIVE".equals(v)) liveVotes++;
+            else if ("DEAD".equals(v)) deadVotes++;
+        }
+
         if (liveVotes >= 1 && deadVotes == 0) return "LIVE";
+        if (deadVotes >= 2) return "SUSPENDED";
 
-        // Rope 4: Syndication Profile Timeline HTML (Explicitly checks for suspended text!)
         try {
             HttpURLConnection c4 = (HttpURLConnection) new URL("https://syndication.twitter.com/srv/timeline-profile/screen-name/" + u).openConnection();
-            c4.setRequestProperty("User-Agent", FingerprintMatrixEngine.generateValidatedMobileUA());
-            c4.setConnectTimeout(6500); c4.setReadTimeout(6500);
+            c4.setRequestProperty("User-Agent", ua);
+            c4.setConnectTimeout(CONN_TO); c4.setReadTimeout(READ_TO);
             int code4 = c4.getResponseCode();
             String b4 = readSafe(code4 >= 400 ? c4.getErrorStream() : c4.getInputStream());
             String low4 = b4.toLowerCase();
-            if (trace != null) trace.append("Timeline: HTTP ").append(code4).append("\n");
-            if (code4 == 404 || low4.contains("user is suspended") || low4.contains("account suspended")) {
-                deadVotes++;
-            } else if (code4 == 200) {
-                String q = String.valueOf((char) 34);
-                if (low4.contains(q + "screen_name" + q + ":" + q + u.toLowerCase() + q)) {
-                    liveVotes++;
-                }
-            }
-        } catch (Exception e) { if (trace != null) trace.append("Timeline err: ").append(e.getMessage()).append("\n"); }
+            if (code4 == 404 || low4.contains("user is suspended") || low4.contains("account suspended")) deadVotes++;
+            else if (code4 == 200 && low4.contains(q + "screen_name" + q + ":" + q + u.toLowerCase() + q)) liveVotes++;
+        } catch (Exception ignored) {}
 
         if (deadVotes >= 2) return "SUSPENDED";
         if (liveVotes >= 1) return "LIVE";
         return "CHECK";
+    }
+
+    private static String getFast(Future<String> f, long ms) {
+        try { return f.get(ms, TimeUnit.MILLISECONDS); }
+        catch (Exception e) { f.cancel(true); return "NONE"; }
     }
 
     private static String extractScreenNameFromText(String body) {
@@ -179,114 +182,100 @@ public class AccountCheckerEngine {
         return checkSingleTokenSafe(authToken, username, true);
     }
 
-    // Multi-Rope Token -> @Username + Authentic Live/Suspended Checker!
+    // Ultra-Fast Parallel Token + Public Checker (Max 8-10 seconds total!)
     public static Result checkSingleTokenSafe(String authToken, String username, boolean allowTokenFetch) {
-        Result res = new Result();
-        StringBuilder trace = new StringBuilder();
-        String tok = authToken == null ? "" : authToken.replace("auth_token=", "").replace(";", "").trim();
-        String u = username == null ? "" : username.trim().replace("@", "");
+        final Result res = new Result();
+        final StringBuilder trace = new StringBuilder();
+        final String tok = authToken == null ? "" : authToken.replace("auth_token=", "").replace(";", "").trim();
+        final String u = username == null ? "" : username.trim().replace("@", "");
         res.username = u;
-        String ua = FingerprintMatrixEngine.generateValidatedMobileUA();
+        final String ua = FingerprintMatrixEngine.generateValidatedMobileUA();
 
-        if (!allowTokenFetch) {
-            if (!u.isEmpty()) res.status = checkPublicUserDetailed(u, trace);
+        Future<String> pubFuture = (!u.isEmpty()) ? POOL.submit(() -> checkPublicUserDetailed(u, trace)) : null;
+
+        if (!allowTokenFetch || tok.isEmpty()) {
+            if (pubFuture != null) res.status = getFast(pubFuture, 7500);
             res.debugTrace = trace.toString();
             return res;
         }
 
-        if (!tok.isEmpty()) {
-            // Rope 1: Fetch x.com/ to grab real ct0 cookie (fallback to generated 32-hex ct0!)
-            String ct0 = "";
+        String ct0 = randomHex32();
+        String[] fastEndpoints = {
+            "https://x.com/i/api/1.1/account/settings.json",
+            "https://api.x.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false"
+        };
+
+        for (int pass = 0; pass < 2; pass++) {
+            String ep = fastEndpoints[pass % fastEndpoints.length];
             try {
-                HttpURLConnection c0 = (HttpURLConnection) new URL("https://x.com/").openConnection();
-                c0.setInstanceFollowRedirects(false);
-                c0.setRequestProperty("User-Agent", ua);
-                c0.setRequestProperty("Cookie", "auth_token=" + tok);
-                c0.setConnectTimeout(6500); c0.setReadTimeout(6500);
-                int c0Code = c0.getResponseCode();
-                ct0 = extractCookieVal(c0, "ct0");
-                trace.append("Handshake x.com: HTTP ").append(c0Code).append(" ct0=").append(ct0.isEmpty() ? "fallback" : "real").append("\n");
-            } catch (Exception e) { trace.append("Handshake err: ").append(e.getMessage()).append("\n"); }
+                HttpURLConnection c2 = (HttpURLConnection) new URL(ep).openConnection();
+                c2.setRequestProperty("User-Agent", ua);
+                c2.setRequestProperty("Authorization", X_BEARER);
+                c2.setRequestProperty("x-csrf-token", ct0);
+                c2.setRequestProperty("x-twitter-active-user", "yes");
+                c2.setRequestProperty("x-twitter-auth-type", "OAuth2Session");
+                c2.setRequestProperty("Referer", "https://x.com/");
+                c2.setRequestProperty("Origin", "https://x.com");
+                c2.setRequestProperty("Cookie", "auth_token=" + tok + "; ct0=" + ct0);
+                c2.setConnectTimeout(CONN_TO); c2.setReadTimeout(READ_TO);
+                int code = c2.getResponseCode();
+                String newCt0 = extractCookieVal(c2, "ct0");
+                if (!newCt0.isEmpty()) ct0 = newCt0;
+                String body = readSafe(code >= 400 ? c2.getErrorStream() : c2.getInputStream());
+                String low = body.toLowerCase();
+                synchronized (trace) { trace.append("TokPass").append(pass + 1).append(": HTTP ").append(code).append("\n"); }
 
-            if (ct0.isEmpty()) ct0 = randomHex32();
-
-            // Rope 2 & 3: X Official Account Settings + Verify Credentials APIs
-            String[] endpoints = {
-                "https://x.com/i/api/1.1/account/settings.json",
-                "https://api.x.com/1.1/account/settings.json",
-                "https://api.x.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false"
-            };
-            for (String ep : endpoints) {
-                try {
-                    HttpURLConnection c2 = (HttpURLConnection) new URL(ep).openConnection();
-                    c2.setRequestProperty("User-Agent", ua);
-                    c2.setRequestProperty("Authorization", X_BEARER);
-                    c2.setRequestProperty("x-csrf-token", ct0);
-                    c2.setRequestProperty("x-twitter-active-user", "yes");
-                    c2.setRequestProperty("x-twitter-auth-type", "OAuth2Session");
-                    c2.setRequestProperty("x-twitter-client-language", "en");
-                    c2.setRequestProperty("Referer", "https://x.com/");
-                    c2.setRequestProperty("Origin", "https://x.com");
-                    c2.setRequestProperty("Cookie", "auth_token=" + tok + "; ct0=" + ct0);
-                    c2.setConnectTimeout(7000); c2.setReadTimeout(7000);
-                    int code = c2.getResponseCode();
-                    String newCt0 = extractCookieVal(c2, "ct0");
-                    if (!newCt0.isEmpty()) ct0 = newCt0;
-                    String body = readSafe(code >= 400 ? c2.getErrorStream() : c2.getInputStream());
-                    String low = body.toLowerCase();
-                    trace.append(ep.substring(ep.lastIndexOf('/') + 1)).append(": HTTP ").append(code).append("\n");
-
-                    if (code == 200 && body.contains("screen_name")) {
-                        JSONObject jo = new JSONObject(body);
-                        String sn = jo.optString("screen_name", "").trim();
-                        if (!sn.isEmpty()) res.username = sn;
-                        boolean suspFlag = jo.optBoolean("suspended", false) || low.contains("account is suspended");
-                        if (suspFlag) {
-                            res.status = "SUSPENDED";
-                        } else if (!res.username.isEmpty()) {
-                            // Cross-verify with public checker so soft-suspended tokens are caught too!
-                            String pub = checkPublicUserDetailed(res.username, trace);
-                            res.status = "SUSPENDED".equals(pub) ? "SUSPENDED" : "LIVE";
-                        } else {
-                            res.status = "LIVE";
-                        }
-                        res.debugTrace = trace.toString();
-                        return res;
-                    } else if (body.contains("\"code\":64") || body.contains("\"code\":326") || low.contains("suspended") || low.contains("locked")) {
+                if (code == 200 && body.contains("screen_name")) {
+                    JSONObject jo = new JSONObject(body);
+                    String sn = jo.optString("screen_name", "").trim();
+                    if (!sn.isEmpty()) res.username = sn;
+                    boolean suspFlag = jo.optBoolean("suspended", false) || low.contains("account is suspended");
+                    if (suspFlag) {
                         res.status = "SUSPENDED";
-                        res.debugTrace = trace.toString();
-                        return res;
-                    } else if (code == 401 && body.contains("\"code\":32")) {
-                        res.status = "SUSPENDED";
-                        trace.append("Token expired/invalid (code 32)\n");
+                    } else {
+                        String pub = (pubFuture != null) ? getFast(pubFuture, 3800) : (!res.username.isEmpty() ? checkPublicUserDetailed(res.username, trace) : "LIVE");
+                        res.status = "SUSPENDED".equals(pub) ? "SUSPENDED" : "LIVE";
                     }
-                } catch (Exception e) { trace.append("API err: ").append(e.getMessage()).append("\n"); }
+                    res.debugTrace = trace.toString();
+                    return res;
+                } else if (body.contains("\"code\":64") || body.contains("\"code\":326") || low.contains("suspended") || low.contains("locked")) {
+                    res.status = "SUSPENDED";
+                    res.debugTrace = trace.toString();
+                    return res;
+                } else if (code == 401 && body.contains("\"code\":32")) {
+                    res.status = "SUSPENDED";
+                    if (pubFuture != null) pubFuture.cancel(true);
+                    res.debugTrace = trace.toString();
+                    return res;
+                }
+            } catch (Exception e) {
+                synchronized (trace) { trace.append("TokPass err\n"); }
             }
+        }
 
-            // Rope 4: Fetch https://x.com/home HTML with auth_token + ct0 to extract screen_name
+        if (res.username.isEmpty()) {
             try {
                 HttpURLConnection cHome = (HttpURLConnection) new URL("https://x.com/home").openConnection();
                 cHome.setInstanceFollowRedirects(true);
                 cHome.setRequestProperty("User-Agent", ua);
-                cHome.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
                 cHome.setRequestProperty("Cookie", "auth_token=" + tok + "; ct0=" + ct0);
-                cHome.setConnectTimeout(8000); cHome.setReadTimeout(8000);
+                cHome.setConnectTimeout(CONN_TO); cHome.setReadTimeout(READ_TO);
                 int hCode = cHome.getResponseCode();
                 String finalUrl = cHome.getURL() != null ? cHome.getURL().toString().toLowerCase() : "";
                 String html = readSafe(hCode >= 400 ? cHome.getErrorStream() : cHome.getInputStream());
-                trace.append("x.com/home: HTTP ").append(hCode).append(" url=").append(finalUrl).append("\n");
                 String foundSn = extractScreenNameFromText(html);
                 if (!foundSn.isEmpty()) res.username = foundSn;
-                if (finalUrl.contains("/account/access") || html.toLowerCase().contains("your account is suspended") || html.toLowerCase().contains("\"is_suspended\":true")) {
+                if (finalUrl.contains("/account/access") || html.toLowerCase().contains("your account is suspended")) {
                     res.status = "SUSPENDED";
                     res.debugTrace = trace.toString();
                     return res;
                 }
-            } catch (Exception e) { trace.append("Home HTML err: ").append(e.getMessage()).append("\n"); }
+            } catch (Exception ignored) {}
         }
 
-        // Rope 5: Public Consensus Verification using username
-        if (!res.username.isEmpty()) {
+        if (pubFuture != null) {
+            res.status = getFast(pubFuture, 4500);
+        } else if (!res.username.isEmpty()) {
             res.status = checkPublicUserDetailed(res.username, trace);
         }
         res.debugTrace = trace.toString();
@@ -296,7 +285,7 @@ public class AccountCheckerEngine {
     public static String fetchLiveIpAndLog(Context ctx) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL("http://ip-api.com/json/?fields=status,country,city,query,isp,mobile,proxy").openConnection();
-            c.setConnectTimeout(6000); c.setReadTimeout(6000);
+            c.setConnectTimeout(4500); c.setReadTimeout(4500);
             JSONObject j = new JSONObject(readSafe(c.getInputStream()));
             if ("success".equalsIgnoreCase(j.optString("status"))) {
                 String ip = j.optString("query");

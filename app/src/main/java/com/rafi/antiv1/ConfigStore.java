@@ -121,12 +121,18 @@ public class ConfigStore {
     public static String getPersonaLang(Context c) { return getStr(c, "persona_lang", "MIX"); }
     public static void setPersonaLang(Context c, String l) { setStr(c, "persona_lang", l); }
 
-    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 6; }
-    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 6); }
+    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 8; }
+    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 8); }
     public static int getAvatarSceneIdx(Context c) { return Math.abs(getInt(c, "avatar_scene_idx", 0)) % 5; }
     public static void setAvatarSceneIdx(Context c, int idx) { setInt(c, "avatar_scene_idx", Math.abs(idx) % 5); }
     public static boolean isAutoPersonaFillEnabled(Context c) { return getBool(c, "opt_auto_persona_fill", true); }
     public static void setAutoPersonaFillEnabled(Context c, boolean on) { setBool(c, "opt_auto_persona_fill", on); }
+    public static boolean isBlockAllMedia(Context c) { return getBool(c, "opt_block_all_media", false); }
+    public static void setBlockAllMedia(Context c, boolean on) { setBool(c, "opt_block_all_media", on); }
+    public static boolean isAiCatAgentEnabled(Context c) { return getBool(c, "opt_ai_cat_agent", true); }
+    public static void setAiCatAgentEnabled(Context c, boolean on) { setBool(c, "opt_ai_cat_agent", on); }
+    public static boolean isAutoEditFallbackEnabled(Context c) { return getBool(c, "opt_auto_edit_fallback", true); }
+    public static void setAutoEditFallbackEnabled(Context c, boolean on) { setBool(c, "opt_auto_edit_fallback", on); }
     public static boolean isHdBackdropEnabled(Context c) { return getBool(c, "opt_hd_backdrop", true); }
     public static void setHdBackdropEnabled(Context c, boolean on) { setBool(c, "opt_hd_backdrop", on); }
     public static String dumpRawJson(Context c) { try { return load(c).toString(2); } catch (Exception e) { return "{}"; } }

@@ -30,6 +30,8 @@ import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import java.io.ByteArrayInputStream;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
@@ -463,10 +465,14 @@ public class BrowserActivity extends AppCompatActivity {
         wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         wv.setOnTouchListener((vw, ev) -> {
             int act = ev.getActionMasked();
-            if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE) {
+            if (act == MotionEvent.ACTION_DOWN) {
                 ThemeMorphEngine.IS_USER_SCROLLING = true;
+                reactAiCatSilent(false);
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                ThemeMorphEngine.IS_USER_SCROLLING = true;
+                reactAiCatSilent(true);
             } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                handler.postDelayed(() -> ThemeMorphEngine.IS_USER_SCROLLING = false, 280L);
+                handler.postDelayed(() -> ThemeMorphEngine.IS_USER_SCROLLING = false, 260L);
             }
             return false;
         });
@@ -474,6 +480,28 @@ public class BrowserActivity extends AppCompatActivity {
         wv.setDownloadListener((u, ua2, cd, mime, len) -> runOnUiThread(() -> triggerDownload(u, mime)));
 
         wv.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                try {
+                    if (ConfigStore.isBlockAllMedia(getApplicationContext()) && req != null && req.getUrl() != null) {
+                        String u = req.getUrl().toString().toLowerCase();
+                        String curUrl = "";
+                        try { curUrl = tabUrls.get(activeTabIdx).toLowerCase(); } catch (Exception ignored) {}
+                        String myUser = profile != null ? profile.optString("x_user", "").trim().toLowerCase() : "";
+                        boolean onOwnProfile = (!myUser.isEmpty() && curUrl.contains("/" + myUser)) || curUrl.contains("setup_profile") || curUrl.contains("/settings/profile");
+
+                        boolean isVideoOrGif = u.contains("video.twimg.com") || u.contains("tweet_video") || u.contains("ext_tw_video") || u.contains("amplify_video")
+                            || u.contains(".mp4") || u.contains(".m3u8") || u.contains(".m4s") || u.contains(".webm") || u.contains(".gif");
+                        boolean isImgOrCard = u.contains("pbs.twimg.com/media") || u.contains("pbs.twimg.com/card_img") || u.contains("pbs.twimg.com/profile_banners")
+                            || (!onOwnProfile && u.contains("pbs.twimg.com/profile_images"))
+                            || (!onOwnProfile && (u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.contains("format=jpg") || u.contains("format=png") || u.contains("format=webp")));
+
+                        if (isVideoOrGif || isImgOrCard) {
+                            return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", null, new ByteArrayInputStream(new byte[0]));
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                return super.shouldInterceptRequest(view, req);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
                 if (u.startsWith("intent://") || u.startsWith("twitter://") || u.startsWith("fb://") || u.contains("play.google.com/store")) return true;
@@ -538,6 +566,9 @@ public class BrowserActivity extends AppCompatActivity {
                 }
                 int zPct = prof.optInt("zoom_pct", ConfigStore.getDefaultZoom(getApplicationContext()));
                 v.evaluateJavascript(StealthJsBuilder.buildZoomCss(zPct), null);
+                if (ConfigStore.isBlockAllMedia(getApplicationContext())) {
+                    v.evaluateJavascript("(function(){try{if(!document.getElementById('_av2_nm')){const st=document.createElement('style');st.id='_av2_nm';st.textContent='video,[data-testid=\\\"videoPlayer\\\"],[data-testid=\\\"videoComponent\\\"],[data-testid=\\\"tweetPhoto\\\"],[data-testid=\\\"card.wrapper\\\"] img,[data-testid=\\\"card.wrapper\\\"] video{display:none!important;visibility:hidden!important;height:0!important;}';(document.head||document.documentElement).appendChild(st);}document.querySelectorAll('video').forEach(x=>{try{x.pause();x.removeAttribute('src');x.load();}catch(e){}});}catch(e){}})();", null);
+                }
 
                 // Inject clean Auto-Persona detector on signup / i/jf / setup_profile / settings/profile (Zero fetch hooks!)
                 if (url != null) {
@@ -945,6 +976,77 @@ public class BrowserActivity extends AppCompatActivity {
         sv.addView(lay); dlg.show();
     }
 
+
+    private void reactAiCatSilent(boolean isScroll) {
+        if (floatingOrb == null || !ConfigStore.isAiCatAgentEnabled(this)) return;
+        long now = System.currentTimeMillis();
+        if (now - lastCatReactMs < (isScroll ? 2400L : 1400L)) return;
+        lastCatReactMs = now;
+        runOnUiThread(() -> {
+            try {
+                if (isFinishing() || isDestroyed()) return;
+                String[] tapFaces = {"😻", "👏😸", "😼", "🥳🐱", "✨😺", "😸"};
+                String[] scrFaces = {"👀", "⚡😸", "🐾😺", "🔥😼"};
+                String[] tapNotes = {"Nice tap! ✨", "Darun kaj! 🔥", "Keep going! 💪", "Sharp move! ⚡", "Safe & clean! 🛡️"};
+                String[] scrNotes = {"Smooth scroll~ 🐾", "Watching feed 👀", "Focus mode! 🎯"};
+                int idx = (int) ((now / 137L) % (isScroll ? scrFaces.length : tapFaces.length));
+                floatingOrb.setText(isScroll ? scrFaces[idx] : tapFaces[idx]);
+                floatingOrb.animate().scaleX(1.12f).scaleY(1.12f).setDuration(90)
+                    .withEndAction(() -> floatingOrb.animate().scaleX(1f).scaleY(1f).setDuration(110).start()).start();
+
+                if (catReactionBubble == null && rootFrame != null) {
+                    catReactionBubble = new TextView(this);
+                    catReactionBubble.setTextColor(Color.parseColor("#00F5D4"));
+                    catReactionBubble.setTextSize(9.5f);
+                    catReactionBubble.setTypeface(null, Typeface.BOLD);
+                    catReactionBubble.setPadding(dp(7), dp(3), dp(7), dp(3));
+                    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                    bg.setColor(Color.parseColor("#CC0F172A"));
+                    bg.setCornerRadius(dp(10));
+                    bg.setStroke(dp(1), Color.parseColor("#00F5D4"));
+                    catReactionBubble.setBackground(bg);
+                    catReactionBubble.setClickable(false);
+                    catReactionBubble.setFocusable(false);
+                    catReactionBubble.setElevation(14f * getResources().getDisplayMetrics().density);
+                    rootFrame.addView(catReactionBubble, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+                }
+                if (catReactionBubble != null) {
+                    catReactionBubble.setText(isScroll ? scrNotes[idx % scrNotes.length] : tapNotes[idx % tapNotes.length]);
+                    float bx = Math.max(dp(8), Math.min(rootFrame.getWidth() - dp(120), floatingOrb.getX() - dp(36)));
+                    float by = Math.max(dp(56), floatingOrb.getY() - dp(28));
+                    catReactionBubble.setX(bx);
+                    catReactionBubble.setY(by);
+                    catReactionBubble.setAlpha(0.95f);
+                    catReactionBubble.setVisibility(View.VISIBLE);
+                    catReactionBubble.animate().cancel();
+                    catReactionBubble.animate().alpha(0f).setStartDelay(1100L).setDuration(300L).start();
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    private void showStrictDeadWarningDialog(String uname) {
+        if (deadAlertShown || isFinishing() || isDestroyed()) return;
+        deadAlertShown = true;
+        if (floatingOrb != null) floatingOrb.setText("🙀");
+        HapticEngine.play(this, HapticEngine.PATTERN_SUSPENDED);
+        try {
+            new AlertDialog.Builder(this)
+                .setCancelable(false)
+                .setTitle("🚨 100% নিশ্চিত: প্রোফাইল DEAD / SUSPENDED!")
+                .setMessage("সকল দিক থেকে যাচাই করে নিশ্চিত হওয়া গেছে যে এই অ্যাকাউন্টটি" + (uname == null || uname.isEmpty() ? "" : (" (@" + uname + ")")) + " সাসপেন্ড/মৃত।\n\nঅযথা IP ও সময় নষ্ট না করে এখনই কি প্রোফাইলটি বন্ধ করতে চাও?")
+                .setPositiveButton("⏹ হ্যাঁ, প্রোফাইল বন্ধ করো", (d, w) -> {
+                    saveSessionSnapshot();
+                    ConfigStore.setLastReturnedProfile(this, activeLoadedPid, "STOPPED");
+                    SlotManager.stopAndGetSlot(this, activeLoadedPid);
+                    if (Build.VERSION.SDK_INT >= 21) finishAndRemoveTask();
+                    else finish();
+                })
+                .setNegativeButton("থাকুক, আমি দেখব", (d, w) -> {})
+                .show();
+        } catch (Throwable ignored) {}
+    }
+
     private void showBrowserToolsDrawer() {
         List<NeonCardDialogHelper.CardOption> cards = new ArrayList<>();
         cards.add(new NeonCardDialogHelper.CardOption("⚡ Autofill Multi-Country Persona", "নাম, ছোট @user (_ সহ), Bio ও Website অটো বসাও", "FILL", "#0C3D31", "#071E19", "#10B981", () -> autofillPersonaInWebView(false)));
@@ -953,6 +1055,13 @@ public class BrowserActivity extends AppCompatActivity {
         cards.add(new NeonCardDialogHelper.CardOption("🛠️ setup_profile Fallback 1 (/settings/profile)", "সেটআপ পেজ আটকালে সরাসরি সেটিংস প্রোফাইলে যাও (হুক-ফ্রি)", "FIX 1", "#142B59", "#0A1630", "#38BDF8", () -> { WebView cw = curWeb(); if (cw != null) cw.loadUrl("https://x.com/settings/profile"); }));
         cards.add(new NeonCardDialogHelper.CardOption("🛡️ setup_profile Fallback 2 (mobile.x.com)", "ক্যাশ ক্লিয়ার করে ক্লিন মোবাইল এডিট পেজ লোড করো", "FIX 2", "#2E1954", "#160C2B", "#A855F7", () -> { WebView cw = curWeb(); if (cw != null) { cw.clearCache(true); cw.loadUrl("https://mobile.x.com/settings/profile"); } }));
         cards.add(new NeonCardDialogHelper.CardOption("🔥 Safe Warmup Runner", "অটো স্ক্রল, লাইক, ফলো, কমেন্ট (Mix বা One-by-One)", "WARMUP", "#422E0B", "#1F1607", "#F59E0B", () -> { WebView cw = curWeb(); if (cw != null) cw.evaluateJavascript("if(window.__b40Auto)window.__b40Auto.open('mix','Safe Warmup Studio');", null); }));
+        boolean _bm = ConfigStore.isBlockAllMedia(this);
+        cards.add(new NeonCardDialogHelper.CardOption(_bm ? "🖼️ Media Blocker: ON (শুধু টেক্সট)" : "🖼️ Media Blocker: OFF (সব মিডিয়া চালু)", "ON করলে ছবি, ভিডিও, GIF ও ভিডিও কার্ড সম্পূর্ণ বন্ধ থাকবে!", _bm ? "ON" : "OFF", _bm ? "#065F46" : "#1E293B", "#090D16", _bm ? "#00FF9D" : "#38BDF8", () -> {
+            boolean nxt = !ConfigStore.isBlockAllMedia(this);
+            ConfigStore.setBlockAllMedia(this, nxt);
+            for (WebView w : tabs) { try { w.getSettings().setBlockNetworkImage(nxt); w.getSettings().setMediaPlaybackRequiresUserGesture(nxt); w.reload(); } catch (Exception ignored) {} }
+            Toast.makeText(this, nxt ? "🚫 সব মিডিয়া (ছবি/ভিডিও/GIF/কার্ড) বন্ধ — শুধু টেক্সট লোড হবে!" : "✅ মিডিয়া লোডিং চালু হয়েছে!", Toast.LENGTH_LONG).show();
+        }));
         cards.add(new NeonCardDialogHelper.CardOption("🏥 ICU Room (Emergency Self-Fix)", "স্লট, ক্যাশ, লাইভ চেকার ল্যাব ও র কনফিগ এডিটর", "ICU", "#0F172A", "#050914", "#00F5D4", () -> IcuRoomDialog.show(this, this::applyBrowserChromeTheme)));
         cards.add(new NeonCardDialogHelper.CardOption("👤 My X Profile (/i/profile)", "সরাসরি নিজের X প্রোফাইল পেজে যাও", "PROFILE", "#0C3D31", "#071E19", "#34D399", () -> { WebView cw = curWeb(); if (cw != null) cw.loadUrl("https://x.com/i/profile"); }));
         cards.add(new NeonCardDialogHelper.CardOption(ConfigStore.isMediaLoadEnabled(this) ? "🖼️ Media Load: ON (বন্ধ করলে ফাস্ট হবে)" : "🚫 Media Load: OFF (চালু করো)", "ছবি/ভিডিও লোড ON/OFF করে স্মুথনেস ও ডেটা বাঁচাও", "MEDIA", "#142B59", "#0A1630", "#38BDF8", this::toggleBrowserMediaLoad));
@@ -1472,19 +1581,30 @@ public class BrowserActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         int _ser2 = profile != null ? profile.optInt("serial", getSlotNumber()) : getSlotNumber();
                         setTaskDescription(new ActivityManager.TaskDescription(_ser2 + " @" + clean));
-                        Toast.makeText(BrowserActivity.this, "✅ ডিটেক্ট হয়েছে: @" + clean + " (" + nextSt + ")", Toast.LENGTH_SHORT).show();
+                        if ("SUSPENDED".equals(nextSt)) {
+                            showStrictDeadWarningDialog(clean);
+                        } else {
+                            long nowMs = System.currentTimeMillis();
+                            if (nowMs - lastLiveToastMs >= 30L * 60L * 1000L) {
+                                lastLiveToastMs = nowMs;
+                                Toast.makeText(BrowserActivity.this, "✅ স্ট্যাটাস আপডেট (৩০ মি.): @" + clean + " LIVE", Toast.LENGTH_SHORT).show();
+                            }
+                        }
                     });
                 } catch (Exception ignored) {}
             }).start();
         }
         @JavascriptInterface public void onAccountSuspended() {
             if (!sessionRestored || activeLoadedPid.isEmpty()) return;
-            try { if (profile != null) profile.put("x_status", "SUSPENDED"); } catch (Exception ignored) {}
-            ProfileDatabase.updateProfileField(getApplicationContext(), activeLoadedPid, "x_status", "SUSPENDED");
-            runOnUiThread(() -> {
-                HapticEngine.play(BrowserActivity.this, HapticEngine.PATTERN_SUSPENDED);
-                Toast.makeText(BrowserActivity.this, "⚠️ অ্যাকাউন্ট SUSPENDED ধরা পড়েছে!", Toast.LENGTH_LONG).show();
-            });
+            final String uCheck = profile != null ? profile.optString("x_user", "") : "";
+            new Thread(() -> {
+                String verify = uCheck.isEmpty() ? "SUSPENDED" : AccountCheckerEngine.checkPublicUserSafe(uCheck);
+                if (!"LIVE".equals(verify)) {
+                    try { if (profile != null) profile.put("x_status", "SUSPENDED"); } catch (Exception ignored) {}
+                    ProfileDatabase.updateProfileField(getApplicationContext(), activeLoadedPid, "x_status", "SUSPENDED");
+                    runOnUiThread(() -> showStrictDeadWarningDialog(uCheck));
+                }
+            }).start();
         }
         @JavascriptInterface public void onAccountLiveRecovered(String u) {
             if (!sessionRestored || activeLoadedPid.isEmpty()) return;

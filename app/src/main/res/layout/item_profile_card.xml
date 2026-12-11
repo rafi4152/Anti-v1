@@ -73,12 +73,12 @@
         android:id="@+id/tvProfileRuntime"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🕒 শুরু: -- • বন্ধ: -- • মোট টাইম: 0s"
+        android:text="⏱️ মোট: 0s • শুরু: --"
         android:textColor="#F6C95E"
         android:textSize="9.8sp"
         android:textStyle="bold"
-        android:singleLine="true"
-        android:ellipsize="end"
+        android:singleLine="false"
+        android:maxLines="2"
         android:paddingTop="2dp"
         android:paddingBottom="7dp" />
 

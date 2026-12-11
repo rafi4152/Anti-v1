@@ -633,156 +633,188 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void show300MFingerprintPersonaStudio() {
-        final long[] avSeed = new long[]{AnimeAvatarGenerator.nextGuaranteedUniqueSeed()};
-        final int[] tplIdx = new int[]{ConfigStore.getAvatarTemplateIdx(this)};
-        final boolean[] tplLocked = new boolean[]{ConfigStore.isAvatarTemplateLocked(this)};
-        final int[] outType = new int[]{ConfigStore.getAvatarOutputType(this)};
+        Random r = new Random();
+        final long[] avSeed = new long[]{Math.abs(r.nextLong()) + 1L};
+        final int[] styleIdx = new int[]{ConfigStore.getAvatarStyleIdx(this)};
+        final int[] sceneIdx = new int[]{ConfigStore.getAvatarSceneIdx(this)};
+        final boolean[] isPostMode = new boolean[]{false};
+        final boolean[] lockChar = new boolean[]{false};
+        final boolean[] lockScene = new boolean[]{false};
+        final boolean[] lockPersona = new boolean[]{false};
         final String[] langPref = new String[]{ConfigStore.getPersonaLang(this)};
         final JSONObject[] curFp = new JSONObject[]{FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0])};
         final JSONObject[] curPe = new JSONObject[]{OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0])};
+        final String[] postCaption = new String[]{OfflineSpintaxEngine.genViralHook(this)};
         final android.graphics.Bitmap[] curBmp = new android.graphics.Bitmap[]{
-            AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"))
+            AnimeAvatarGenerator.generateMatureAnimeAvatar(avSeed[0], styleIdx[0], sceneIdx[0], curPe[0].optString("full_name", "X"), false, postCaption[0])
         };
 
         ThemeMorphEngine.ThemeSpec th = ThemeMorphEngine.getActiveTheme(this);
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(th.bgMain);
-        LinearLayout lay = new LinearLayout(this); lay.setOrientation(LinearLayout.VERTICAL); lay.setPadding(dp(13), dp(13), dp(13), dp(15));
+        LinearLayout lay = new LinearLayout(this); lay.setOrientation(LinearLayout.VERTICAL); lay.setPadding(dp(14), dp(14), dp(14), dp(14));
         final AlertDialog dlg = new AlertDialog.Builder(this).setView(sv).create();
 
         TextView head = new TextView(this);
-        head.setText("💎 50-Template 100M+ Avatar, Post & Banner Studio");
-        head.setTextColor(th.accent1); head.setTextSize(13.5f); head.setTypeface(null, Typeface.BOLD); head.setPadding(0, 0, 0, dp(8));
+        head.setText("💎 100M+ Persona, Avatar & Viral X-Post Studio (Lock + Custom)");
+        head.setTextColor(th.accent1); head.setTextSize(13f); head.setTypeface(null, Typeface.BOLD); head.setPadding(0, 0, 0, dp(8));
         lay.addView(head);
 
         final android.widget.ImageView ivAvatar = new android.widget.ImageView(this);
         ivAvatar.setImageBitmap(curBmp[0]);
         ivAvatar.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(230), dp(190));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(230), dp(185));
         ilp.gravity = android.view.Gravity.CENTER_HORIZONTAL; ilp.setMargins(0, 0, 0, dp(8));
         ivAvatar.setLayoutParams(ilp);
         lay.addView(ivAvatar);
 
-        // Row 1: Output Size (Avatar / Post / Banner) + Template Lock Toggle
-        LinearLayout row1 = new LinearLayout(this); row1.setOrientation(LinearLayout.HORIZONTAL);
-        final Button bSize = new Button(this);
-        bSize.setText(outType[0] == 0 ? "👤 Avatar" : (outType[0] == 1 ? "🖼️ X Post" : "🏞️ Banner"));
-        bSize.setTextColor(Color.WHITE); bSize.setAllCaps(false); bSize.setTextSize(10.2f); bSize.setBackgroundResource(R.drawable.bg_btn_cyan);
-        LinearLayout.LayoutParams s1p = new LinearLayout.LayoutParams(0, dp(35), 1f); s1p.setMargins(0, 0, dp(4), dp(6)); bSize.setLayoutParams(s1p);
+        LinearLayout pickRow = new LinearLayout(this); pickRow.setOrientation(LinearLayout.HORIZONTAL);
+        final Button bMode = new Button(this);
+        bMode.setText("🖼️ 1:1 DP"); bMode.setTextColor(Color.parseColor("#1A0B05")); bMode.setAllCaps(false); bMode.setTextSize(9.5f); bMode.setTypeface(null, Typeface.BOLD);
+        bMode.setBackgroundResource(R.drawable.bg_btn_gold);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, dp(35), 0.9f); mlp.setMargins(0, 0, dp(3), dp(6)); bMode.setLayoutParams(mlp);
 
-        final Button bLock = new Button(this);
-        bLock.setText(tplLocked[0] ? "🔒 Template LOCKED" : "🎲 Random 50 Mode");
-        bLock.setTextColor(tplLocked[0] ? Color.parseColor("#1A0B05") : Color.WHITE); bLock.setAllCaps(false); bLock.setTextSize(10.2f);
-        bLock.setBackgroundResource(tplLocked[0] ? R.drawable.bg_btn_gold : R.drawable.bg_btn_surface);
-        LinearLayout.LayoutParams l1p = new LinearLayout.LayoutParams(0, dp(35), 1.2f); l1p.setMargins(dp(4), 0, 0, dp(6)); bLock.setLayoutParams(l1p);
-        row1.addView(bSize); row1.addView(bLock);
-        lay.addView(row1);
-
-        // Row 2: Country/Lang + 50-Template Picker
-        LinearLayout row2 = new LinearLayout(this); row2.setOrientation(LinearLayout.HORIZONTAL);
         final Button bLang = new Button(this);
-        bLang.setText("🌍 " + langPref[0]); bLang.setTextColor(Color.WHITE); bLang.setAllCaps(false); bLang.setTextSize(10.2f);
+        bLang.setText("🌍 " + langPref[0]); bLang.setTextColor(Color.WHITE); bLang.setAllCaps(false); bLang.setTextSize(9.5f);
         bLang.setBackgroundResource(R.drawable.bg_btn_surface);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, dp(35), 0.7f); llp.setMargins(0, 0, dp(4), dp(7)); bLang.setLayoutParams(llp);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, dp(35), 0.85f); llp.setMargins(0, 0, dp(3), dp(6)); bLang.setLayoutParams(llp);
 
-        final Button bTpl = new Button(this);
-        bTpl.setText("🎭 Tpl #" + (tplIdx[0] + 1) + "/50"); bTpl.setTextColor(Color.WHITE); bTpl.setAllCaps(false); bTpl.setTextSize(10.2f);
-        bTpl.setBackgroundResource(R.drawable.bg_btn_purple);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(35), 1.3f); tlp.setMargins(dp(4), 0, 0, dp(7)); bTpl.setLayoutParams(tlp);
-        row2.addView(bLang); row2.addView(bTpl);
-        lay.addView(row2);
+        final Button bSty = new Button(this);
+        bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); bSty.setTextColor(Color.WHITE); bSty.setAllCaps(false); bSty.setTextSize(9.5f);
+        bSty.setBackgroundResource(R.drawable.bg_btn_purple);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(35), 0.95f); slp.setMargins(0, 0, dp(3), dp(6)); bSty.setLayoutParams(slp);
+
+        final Button bScn = new Button(this);
+        bScn.setText("🌆 " + (sceneIdx[0] + 1) + "/5"); bScn.setTextColor(Color.WHITE); bScn.setAllCaps(false); bScn.setTextSize(9.5f);
+        bScn.setBackgroundResource(R.drawable.bg_btn_cyan);
+        LinearLayout.LayoutParams sclp = new LinearLayout.LayoutParams(0, dp(35), 0.9f); sclp.setMargins(0, 0, 0, dp(6)); bScn.setLayoutParams(sclp);
+
+        pickRow.addView(bMode); pickRow.addView(bLang); pickRow.addView(bSty); pickRow.addView(bScn);
+        lay.addView(pickRow);
+
+        LinearLayout lockRow = new LinearLayout(this); lockRow.setOrientation(LinearLayout.HORIZONTAL);
+        CheckBox cbLChar = new CheckBox(this); cbLChar.setText("🔒 Art"); cbLChar.setTextColor(Color.WHITE); cbLChar.setTextSize(10f);
+        cbLChar.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cbLChar.setOnCheckedChangeListener((b, ch) -> lockChar[0] = ch);
+
+        CheckBox cbLScn = new CheckBox(this); cbLScn.setText("🔒 Scene"); cbLScn.setTextColor(Color.WHITE); cbLScn.setTextSize(10f);
+        cbLScn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cbLScn.setOnCheckedChangeListener((b, ch) -> lockScene[0] = ch);
+
+        CheckBox cbLPer = new CheckBox(this); cbLPer.setText("🔒 Persona"); cbLPer.setTextColor(Color.WHITE); cbLPer.setTextSize(10f);
+        cbLPer.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cbLPer.setOnCheckedChangeListener((b, ch) -> lockPersona[0] = ch);
+        lockRow.addView(cbLChar); lockRow.addView(cbLScn); lockRow.addView(cbLPer);
+        lay.addView(lockRow);
+
+        final EditText etPostCap = mkIn(this, "✍️ Viral X Post Caption (পোস্ট কার্ডে বসবে)", postCaption[0]);
+        lay.addView(etPostCap);
 
         final TextView tvDetails = new TextView(this);
         tvDetails.setTextColor(Color.WHITE); tvDetails.setTextSize(11f);
         tvDetails.setBackgroundResource(R.drawable.bg_card_obsidian); tvDetails.setPadding(dp(11), dp(9), dp(11), dp(9));
         lay.addView(tvDetails);
 
-        final Runnable renderPreview = () -> {
-            JSONObject f = curFp[0], p = curPe[0];
+        final Runnable rebuildArt = () -> {
+            postCaption[0] = etPostCap.getText().toString().trim();
+            curBmp[0] = AnimeAvatarGenerator.generateMatureAnimeAvatar(
+                avSeed[0], styleIdx[0], sceneIdx[0], curPe[0].optString("full_name", "X"), isPostMode[0], postCaption[0]
+            );
             ivAvatar.setImageBitmap(curBmp[0]);
+            JSONObject f = curFp[0], p = curPe[0];
             tvDetails.setText(
-                "🎭 TEMPLATE: " + AnimeAvatarGenerator.TEMPLATE_NAMES[tplIdx[0]] + "\n" +
-                "📐 SIZE: " + AnimeAvatarGenerator.OUTPUT_TYPE_NAMES[outType[0]] + " • Unique Seed #" + avSeed[0] + "\n" +
-                "👤 PERSONA (" + p.optString("lang") + "): " + p.optString("full_name") + " (@" + p.optString("username") + ")\n" +
-                "🔑 Pass: " + p.optString("password") + " • DOB: " + p.optString("dob") + "\n" +
-                "📝 Bio: " + p.optString("bio") + "\n" +
+                "👤 PERSONA (" + p.optString("lang") + " • " + p.optString("persona_code") + ")\n" +
+                "• Name: " + p.optString("full_name") + "  |  @User: @" + p.optString("username") + "\n" +
+                "• Pass: " + p.optString("password") + "  |  DOB: " + p.optString("dob") + "\n" +
+                "• Bio: " + p.optString("bio") + "\n" +
+                "• Web: " + p.optString("website") + "\n" +
+                "🎨 ART: " + AnimeAvatarGenerator.STYLE_NAMES[styleIdx[0]] + " (" + (isPostMode[0] ? "1280x720 X-Post" : "1024x1024 DP") + ")\n" +
                 "🛡️ FP: " + f.optString("fp_code") + " • " + f.optString("device_name")
             );
         };
-        renderPreview.run();
+        rebuildArt.run();
 
-        bSize.setOnClickListener(v -> {
-            new AlertDialog.Builder(this).setTitle("📐 Output Format (Avatar / Post / Banner)")
-                .setItems(AnimeAvatarGenerator.OUTPUT_TYPE_NAMES, (d2, which) -> {
-                    outType[0] = which; ConfigStore.setAvatarOutputType(this, which);
-                    bSize.setText(which == 0 ? "👤 Avatar" : (which == 1 ? "🖼️ X Post" : "🏞️ Banner"));
-                    curBmp[0] = AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"));
-                    renderPreview.run();
-                }).show();
+        bMode.setOnClickListener(v -> {
+            isPostMode[0] = !isPostMode[0];
+            bMode.setText(isPostMode[0] ? "🎬 16:9 Post" : "🖼️ 1:1 DP");
+            rebuildArt.run();
         });
 
-        bLock.setOnClickListener(v -> {
-            tplLocked[0] = !tplLocked[0]; ConfigStore.setAvatarTemplateLocked(this, tplLocked[0]);
-            bLock.setText(tplLocked[0] ? "🔒 Template LOCKED" : "🎲 Random 50 Mode");
-            bLock.setTextColor(tplLocked[0] ? Color.parseColor("#1A0B05") : Color.WHITE);
-            bLock.setBackgroundResource(tplLocked[0] ? R.drawable.bg_btn_gold : R.drawable.bg_btn_surface);
-            Toast.makeText(this, tplLocked[0] ? "🔒 এই টেমপ্লেট লক করা হলো" : "🎲 ৫০ টেমপ্লেট র‍্যান্ডম চালু", Toast.LENGTH_SHORT).show();
-        });
+        bLang.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🌍 Country / Language")
+            .setItems(OfflineSpintaxEngine.LANG_LABELS, (d2, which) -> {
+                langPref[0] = OfflineSpintaxEngine.LANG_CODES[which];
+                ConfigStore.setPersonaLang(this, langPref[0]);
+                bLang.setText("🌍 " + langPref[0]);
+                if (!lockPersona[0]) curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
+                rebuildArt.run();
+            }).show());
 
-        bLang.setOnClickListener(v -> {
-            new AlertDialog.Builder(this).setTitle("🌍 Country / Language")
-                .setItems(OfflineSpintaxEngine.LANG_LABELS, (d2, which) -> {
-                    langPref[0] = OfflineSpintaxEngine.LANG_CODES[which]; ConfigStore.setPersonaLang(this, langPref[0]);
-                    bLang.setText("🌍 " + langPref[0]);
-                    curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
-                    renderPreview.run();
-                }).show();
-        });
+        bSty.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🎭 8 Visual Art & Post Styles")
+            .setItems(AnimeAvatarGenerator.STYLE_NAMES, (d2, which) -> {
+                styleIdx[0] = which;
+                ConfigStore.setAvatarStyleIdx(this, which);
+                bSty.setText("🎭 " + (which + 1) + "/8");
+                rebuildArt.run();
+            }).show());
 
-        bTpl.setOnClickListener(v -> {
-            new AlertDialog.Builder(this).setTitle("🎭 50 Non-Childish Templates (বেছে নাও)")
-                .setItems(AnimeAvatarGenerator.TEMPLATE_NAMES, (d2, which) -> {
-                    tplIdx[0] = which; ConfigStore.setAvatarTemplateIdx(this, which);
-                    bTpl.setText("🎭 Tpl #" + (which + 1) + "/50");
-                    curBmp[0] = AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"));
-                    renderPreview.run();
-                }).show();
-        });
+        bScn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🌆 5 Background Scenes")
+            .setItems(AnimeAvatarGenerator.SCENE_NAMES, (d2, which) -> {
+                sceneIdx[0] = which;
+                ConfigStore.setAvatarSceneIdx(this, which);
+                bScn.setText("🌆 " + (which + 1) + "/5");
+                rebuildArt.run();
+            }).show());
 
         Button bRoll = new Button(this);
-        bRoll.setText("🎲 নতুন 100M+ ইউনিক ছবি ও পারসোনা (Zero Duplicate)");
+        bRoll.setText("🎲 Generate Unlocked (100M+ Variations + New Post Hook)");
         bRoll.setTextColor(Color.parseColor("#1A0B05")); bRoll.setAllCaps(false); bRoll.setTypeface(null, Typeface.BOLD);
         bRoll.setBackgroundResource(R.drawable.bg_btn_gold);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
         rlp.setMargins(0, dp(8), 0, dp(6)); bRoll.setLayoutParams(rlp);
         bRoll.setOnClickListener(v -> {
             HapticEngine.play(this, v, HapticEngine.PATTERN_TAP);
-            avSeed[0] = AnimeAvatarGenerator.nextGuaranteedUniqueSeed();
-            if (!tplLocked[0]) {
-                tplIdx[0] = (int) (avSeed[0] % 50L);
-                ConfigStore.setAvatarTemplateIdx(this, tplIdx[0]);
-                bTpl.setText("🎭 Tpl #" + (tplIdx[0] + 1) + "/50");
+            avSeed[0] = Math.abs(r.nextLong()) + 1L;
+            if (!lockChar[0]) { styleIdx[0] = (int) (avSeed[0] % AnimeAvatarGenerator.STYLE_NAMES.length); bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); }
+            if (!lockScene[0]) { sceneIdx[0] = (int) ((avSeed[0] / 7L) % AnimeAvatarGenerator.SCENE_NAMES.length); bScn.setText("🌆 " + (sceneIdx[0] + 1) + "/5"); }
+            if (!lockPersona[0]) {
+                curFp[0] = FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0]);
+                curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
+                etPostCap.setText(OfflineSpintaxEngine.genViralHook(this));
             }
-            curFp[0] = FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0]);
-            curPe[0] = OfflineSpintaxEngine.buildPersonaBySeed(this, avSeed[0], langPref[0]);
-            curBmp[0] = AnimeAvatarGenerator.generateStudioMedia(avSeed[0], tplIdx[0], outType[0], curPe[0].optString("full_name", "X"));
-            renderPreview.run();
+            rebuildArt.run();
         });
         lay.addView(bRoll);
 
         Button bSaveAv = new Button(this);
-        bSaveAv.setText("📥 1-Click Save High-Res JPEG (Download/Anti_V2_Media)");
+        bSaveAv.setText("📥 1-Click Save High-Res Image (~200KB Unique JPEG)");
         bSaveAv.setTextColor(Color.WHITE); bSaveAv.setAllCaps(false); bSaveAv.setTypeface(null, Typeface.BOLD);
         bSaveAv.setBackgroundResource(R.drawable.bg_btn_cyan);
         LinearLayout.LayoutParams avlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
         avlp.setMargins(0, 0, 0, dp(6)); bSaveAv.setLayoutParams(avlp);
         bSaveAv.setOnClickListener(v -> {
             try {
-                File f = AnimeAvatarGenerator.saveAvatarToDownloads(this, curBmp[0], curPe[0].optString("username", "v2"));
+                rebuildArt.run();
+                String tag = (isPostMode[0] ? "post_" : "dp_") + curPe[0].optString("username", "v2");
+                File f = AnimeAvatarGenerator.saveAvatarToDownloads(this, curBmp[0], tag);
                 HapticEngine.play(this, HapticEngine.PATTERN_EDIT_SAVE);
-                Toast.makeText(this, "✅ সেভ হয়েছে: Download/Anti_V2_Media/" + f.getName() + " (" + (f.length()/1024) + " KB)", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "✅ সেভ হয়েছে: Download/Anti_V2_Avatars/" + f.getName() + " (" + (f.length()/1024) + " KB)", Toast.LENGTH_LONG).show();
             } catch (Exception e) { Toast.makeText(this, "❌ Error: " + e.getMessage(), Toast.LENGTH_SHORT).show(); }
         });
         lay.addView(bSaveAv);
+
+        LinearLayout cpRow = new LinearLayout(this); cpRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button bCpU = new Button(this); bCpU.setText("📋 @User"); bCpU.setTextColor(Color.WHITE); bCpU.setAllCaps(false); bCpU.setTextSize(10f); bCpU.setBackgroundResource(R.drawable.bg_btn_surface);
+        bCpU.setLayoutParams(new LinearLayout.LayoutParams(0, dp(34), 1f));
+        bCpU.setOnClickListener(v -> copyClip("Username", curPe[0].optString("username")));
+        Button bCpB = new Button(this); bCpB.setText("📋 Bio"); bCpB.setTextColor(Color.WHITE); bCpB.setAllCaps(false); bCpB.setTextSize(10f); bCpB.setBackgroundResource(R.drawable.bg_btn_surface);
+        bCpB.setLayoutParams(new LinearLayout.LayoutParams(0, dp(34), 1f));
+        bCpB.setOnClickListener(v -> copyClip("Bio", curPe[0].optString("bio")));
+        Button bCpP = new Button(this); bCpP.setText("📋 Post"); bCpP.setTextColor(Color.WHITE); bCpP.setAllCaps(false); bCpP.setTextSize(10f); bCpP.setBackgroundResource(R.drawable.bg_btn_surface);
+        bCpP.setLayoutParams(new LinearLayout.LayoutParams(0, dp(34), 1f));
+        bCpP.setOnClickListener(v -> copyClip("Post Caption", etPostCap.getText().toString()));
+        cpRow.addView(bCpU); cpRow.addView(bCpB); cpRow.addView(bCpP);
+        LinearLayout.LayoutParams cplp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cplp.setMargins(0, 0, 0, dp(6)); cpRow.setLayoutParams(cplp);
+        lay.addView(cpRow);
 
         Button bCreateProf = new Button(this);
         bCreateProf.setText("➕ এই FP + Persona দিয়ে নতুন প্রোফাইল বানাও ✓");

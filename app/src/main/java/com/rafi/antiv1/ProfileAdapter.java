@@ -210,9 +210,9 @@ public class ProfileAdapter extends RecyclerView.Adapter<ProfileAdapter.VH> {
 
         // Full A-to-Z Runtime Summary Line (Started, Stopped, Elapsed & Total Time Given!)
         if (isRunning) {
-            h.tvRuntime.setText("⏱️ শুরু: " + (lastOp.isEmpty() ? "Just Now" : lastOp) + " • চলছে: " + SlotManager.formatDuration(activeElapsedMs) + " • মোট টাইম: " + SlotManager.formatDuration(totalMs));
+            h.tvRuntime.setText("⏱️ মোট: " + SlotManager.formatDuration(totalMs) + " • চলছে: " + SlotManager.formatDuration(activeElapsedMs) + " • শুরু: " + (lastOp.isEmpty() ? "Now" : lastOp));
         } else if (!lastOp.isEmpty()) {
-            h.tvRuntime.setText("🕒 শুরু: " + lastOp + (lastStop.isEmpty() ? "" : (" • বন্ধ: " + lastStop)) + " • মোট টাইম: " + SlotManager.formatDuration(totalMs));
+            h.tvRuntime.setText("⏱️ মোট: " + SlotManager.formatDuration(totalMs) + " • শুরু: " + lastOp + (lastStop.isEmpty() ? "" : (" • বন্ধ: " + lastStop)));
         } else {
             h.tvRuntime.setText("🆕 এখনো রান হয়নি • মোট টাইম: 0s • তৈরি: " + p.optString("created_at", "--"));
         }
