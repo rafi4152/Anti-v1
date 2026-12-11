@@ -358,5 +358,20 @@
     document.getElementById("_b40_ttl").textContent = "🍫 " + (title || "Anti V1 Storm Runner");
   }
 
+
+  document.addEventListener("click", function(e) {
+    try {
+      if (!window.B40Bridge || !window.B40Bridge.onUserAction) return;
+      const btn = e.target && e.target.closest ? e.target.closest('[data-testid="like"],[data-testid="unlike"],[data-testid="reply"],[data-testid="retweet"],[data-testid="bookmark"],[data-testid*="tweetButton"]') : null;
+      if (!btn) return;
+      const dt = (btn.getAttribute("data-testid") || "").toLowerCase();
+      if (dt.includes("like")) window.B40Bridge.onUserAction("LIKE");
+      else if (dt.includes("reply")) window.B40Bridge.onUserAction("COMMENT");
+      else if (dt.includes("retweet")) window.B40Bridge.onUserAction("RETWEET");
+      else if (dt.includes("bookmark")) window.B40Bridge.onUserAction("BOOKMARK");
+      else if (dt.includes("tweetbutton")) window.B40Bridge.onUserAction("POST");
+    } catch (err) {}
+  }, { passive: true, capture: true });
+
   window.__b40Auto = { open, stop };
 })();

@@ -140,6 +140,31 @@ public class IcuRoomDialog {
             }).start();
         });
         lay.addView(bIpTest);
+        Button bTube = mkBtn(ctx, "💡 Cycle Tube-Light Style (Neon / Emerald / Choco / OFF)", R.drawable.bg_btn_purple, Color.WHITE, tf);
+        bTube.setOnClickListener(v -> {
+            int nxt = (ConfigStore.getLightingMode(ctx) + 1) % 5;
+            ConfigStore.setLightingMode(ctx, nxt);
+            ConfigStore.setDjLightingEnabled(ctx, nxt != 4);
+            Toast.makeText(ctx, "💡 Tube-Light Mode: " + (nxt == 4 ? "OFF" : ("Style #" + (nxt + 1))), Toast.LENGTH_SHORT).show();
+            if (onRefreshApp != null) onRefreshApp.run();
+        });
+        lay.addView(bTube);
+
+        Button bCrashLog = mkBtn(ctx, "📜 View Crash Log (ক্র্যাশ ডিবাগ রিপোর্ট)", R.drawable.bg_btn_surface, Color.WHITE, tf);
+        bCrashLog.setOnClickListener(v -> {
+            try {
+                java.io.File lf = new java.io.File(ProfileDatabase.getDbRoot(ctx), "icu_crash_log.txt");
+                if (!lf.exists()) { tvLabOut.setText("✅ কোনো ক্র্যাশ লগ পাওয়া যায়নি (Clean!)"); return; }
+                java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(lf), "UTF-8"));
+                StringBuilder sb = new StringBuilder(); String l;
+                while ((l = br.readLine()) != null) sb.append(l).append("\n");
+                br.close();
+                String out = sb.toString();
+                tvLabOut.setText(out.length() > 1400 ? out.substring(out.length() - 1400) : out);
+            } catch (Exception e) { tvLabOut.setText("Err: " + e.getMessage()); }
+        });
+        lay.addView(bCrashLog);
+
 
         // 4. Direct Raw Config JSON Editor (Edit ANY hidden setting directly!)
         TextView tCfg = new TextView(ctx);

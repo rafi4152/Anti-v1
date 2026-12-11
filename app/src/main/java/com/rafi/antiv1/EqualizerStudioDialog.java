@@ -110,6 +110,8 @@ public class EqualizerStudioDialog {
         LinearLayout slBox = mkSectionBox(ctx, th, d, "🎚️ লাইভ ইকুয়ালাইজার (-50 থেকে +150)", tf);
         addSlider(ctx, slBox, tf, th, "⚡ লাইট স্পিড ও ফ্ল্যাশ", -50, 150, ConfigStore.getLightSpeedEq(ctx), "",
             val -> ConfigStore.setLightSpeedEq(ctx, val));
+        addSlider(ctx, slBox, tf, th, "💡 টিউবলাইট মোটা/চিকন (dp)", 2, 8, ConfigStore.getTubeWidthDp(ctx), "dp",
+            val -> ConfigStore.setTubeWidthDp(ctx, val));
         addSlider(ctx, slBox, tf, th, "✨ লাইট ব্রাইটনেস ইনটেনসিটি", -50, 150, ConfigStore.getLightIntEq(ctx), "",
             val -> ConfigStore.setLightIntEq(ctx, val));
         addSlider(ctx, slBox, tf, th, "🔍 ব্রাউজার ডিফল্ট জুম", -50, 150, ConfigStore.getZoomEq(ctx), "",

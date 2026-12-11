@@ -652,18 +652,26 @@ ANTIV1_EOF_SPINTAX_JSON
 
 cat << 'ANTIV1_EOF_CONFIG_JSON' > "$ROOT/app/src/main/assets/x_config_v4.json"
 {
-  "version": "Anti-V1",
+  "version": "Anti-V2",
   "top_10_sites": [
-    { "title": "📢 X Ads Manager", "sub": "ads.x.com", "url": "https://ads.x.com/", "color": "purple" },
     { "title": "𝕏 Home Feed", "sub": "x.com/home", "url": "https://x.com/home", "color": "cyan" },
+    { "title": "📢 X Ads Manager", "sub": "ads.x.com", "url": "https://ads.x.com/", "color": "purple" },
     { "title": "👤 My X Profile", "sub": "x.com/i/profile", "url": "https://x.com/i/profile", "color": "emerald" },
+    { "title": "✏️ Edit Profile (Safe)", "sub": "mobile.x.com/settings/profile", "url": "https://mobile.x.com/settings/profile", "color": "gold" },
     { "title": "🔎 X Explore", "sub": "Trending & Viral", "url": "https://x.com/explore", "color": "gold" },
+    { "title": "🔖 X Bookmarks", "sub": "Saved Posts", "url": "https://x.com/i/bookmarks", "color": "blue" },
     { "title": "🔔 Notifications", "sub": "Alerts & Mentions", "url": "https://x.com/notifications", "color": "pink" },
     { "title": "💬 X Messages", "sub": "Direct Inbox", "url": "https://x.com/messages", "color": "blue" },
-    { "title": "⚙️ X Settings", "sub": "Account & Security", "url": "https://x.com/settings/account", "color": "cyan" },
+    { "title": "📊 X Analytics", "sub": "Views & Engagement", "url": "https://x.com/i/account_analytics", "color": "purple" },
+    { "title": "⚙️ X Account Settings", "sub": "Username & Security", "url": "https://x.com/settings/account", "color": "cyan" },
     { "title": "📝 X Signup Flow", "sub": "Create Fresh ID", "url": "https://x.com/i/flow/signup", "color": "emerald" },
-    { "title": "🔍 PixelScan Test", "sub": "Check Masking", "url": "https://pixelscan.net/", "color": "gold" },
-    { "title": "🛡️ BrowserScan", "sub": "Bot & Leak Score", "url": "https://www.browserscan.net/", "color": "purple" }
+    { "title": "🔍 PixelScan Test", "sub": "Masking & Bot Check", "url": "https://pixelscan.net/", "color": "gold" },
+    { "title": "🛡️ BrowserScan", "sub": "Fingerprint Score", "url": "https://www.browserscan.net/", "color": "purple" },
+    { "title": "🧬 CreepJS Audit", "sub": "Deep Stealth Test", "url": "https://abrahamjuliot.github.io/creepjs/", "color": "pink" },
+    { "title": "🌍 Whoer IP Check", "sub": "Anonymity & DNS", "url": "https://whoer.net/", "color": "emerald" },
+    { "title": "📡 Live IP JSON", "sub": "Fast Carrier IP Check", "url": "http://ip-api.com/json/", "color": "cyan" },
+    { "title": "📧 Mail.tm TempMail", "sub": "Fast Disposable Mail", "url": "https://mail.tm/", "color": "blue" },
+    { "title": "🔗 Linktree Bio", "sub": "Manage Offer Links", "url": "https://linktr.ee/", "color": "emerald" }
   ]
 }
 ANTIV1_EOF_CONFIG_JSON
@@ -1030,6 +1038,21 @@ cat << 'ANTIV1_EOF_AUTOMATOR_JS' > "$ROOT/app/src/main/assets/x_automator_v4.js"
     document.getElementById("_b40_ttl").textContent = "🍫 " + (title || "Anti V1 Storm Runner");
   }
 
+
+  document.addEventListener("click", function(e) {
+    try {
+      if (!window.B40Bridge || !window.B40Bridge.onUserAction) return;
+      const btn = e.target && e.target.closest ? e.target.closest('[data-testid="like"],[data-testid="unlike"],[data-testid="reply"],[data-testid="retweet"],[data-testid="bookmark"],[data-testid*="tweetButton"]') : null;
+      if (!btn) return;
+      const dt = (btn.getAttribute("data-testid") || "").toLowerCase();
+      if (dt.includes("like")) window.B40Bridge.onUserAction("LIKE");
+      else if (dt.includes("reply")) window.B40Bridge.onUserAction("COMMENT");
+      else if (dt.includes("retweet")) window.B40Bridge.onUserAction("RETWEET");
+      else if (dt.includes("bookmark")) window.B40Bridge.onUserAction("BOOKMARK");
+      else if (dt.includes("tweetbutton")) window.B40Bridge.onUserAction("POST");
+    } catch (err) {}
+  }, { passive: true, capture: true });
+
   window.__b40Auto = { open, stop };
 })();
 ANTIV1_EOF_AUTOMATOR_JS
@@ -1132,27 +1155,15 @@ ANTIV1_EOF_CARD_JS
 cat << 'ANTIV1_EOF_SNIFFER_JS' > "$ROOT/app/src/main/assets/x_sniffer_v4.js"
 (function() {
   if (window.__b40Sniff) return;
-
   function isValidMp4(u) {
     if (!u || typeof u !== "string" || !u.startsWith("http")) return false;
     const l = u.toLowerCase();
     if (l.startsWith("blob:") || l.includes(".m4s") || l.includes(".m3u8") || l.includes(".ts") || l.includes(".mpd") || l.includes("init.mp4") || l.includes("mp4a") || l.includes("byterange") || l.includes("/pu/pl/")) return false;
     return l.includes(".mp4") || l.includes(".webm");
   }
-  function isVideoThumb(u) {
-    if (!u || typeof u !== "string") return false;
-    const l = u.toLowerCase();
-    return l.includes("video_thumb") || l.includes("amplify_video") || l.includes("tweet_video");
-  }
-  function extractMediaIdFromPoster(u) {
-    if (!u || typeof u !== "string") return "";
-    const m = u.match(/(?:ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\/(\d{10,22})/);
-    return m ? m[1] : "";
-  }
-  function score(u) {
-    const m = u.match(/\/(\d+)x(\d+)\//);
-    return m ? parseInt(m[1], 10) * parseInt(m[2], 10) : 120000;
-  }
+  function isVideoThumb(u) { if (!u || typeof u !== "string") return false; const l = u.toLowerCase(); return l.includes("video_thumb") || l.includes("amplify_video") || l.includes("tweet_video"); }
+  function extractMediaIdFromPoster(u) { if (!u || typeof u !== "string") return ""; const m = u.match(/(?:ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\/(\d{10,22})/); return m ? m[1] : ""; }
+  function score(u) { const m = u.match(/\/(\d+)x(\d+)\//); return m ? parseInt(m[1], 10) * parseInt(m[2], 10) : 120000; }
   function top3Verified(urls) {
     const out = [], seen = new Set();
     [...urls].filter(isValidMp4).sort((a, b) => score(b) - score(a)).forEach(u => {
@@ -1160,147 +1171,112 @@ cat << 'ANTIV1_EOF_SNIFFER_JS' > "$ROOT/app/src/main/assets/x_sniffer_v4.js"
       const base = c.split("?")[0];
       if (!seen.has(base) && c.length > 24) { seen.add(base); out.push(c); }
     });
-    if (out.length <= 3) return out;
-    return [out[0], out[Math.floor(out.length / 2)], out[out.length - 1]];
+    return out.length <= 3 ? out : [out[0], out[Math.floor(out.length / 2)], out[out.length - 1]];
+  }
+  function extractTweetId(art) {
+    if (art) { for (const a of art.querySelectorAll('a[href*="/status/"]')) { const m = (a.getAttribute("href") || "").match(/\/status\/(\d{15,22})/); if (m) return m[1]; } }
+    return (location.href.match(/\/status\/(\d{15,22})/) || [])[1] || "";
   }
   function extractFromScopedFiber(scopeEl) {
-    const found = [];
-    if (!scopeEl) return found;
+    const found = []; if (!scopeEl) return found;
     const vis = new WeakSet();
+    function pullUrlsFromStr(s) {
+      if (!s || typeof s !== "string" || (!s.includes("video.twimg.com") && !s.includes(".mp4"))) return;
+      const unesc = s.replace(/\\\//g, "/").replace(/\\u0026/g, "&");
+      (unesc.match(/https?:\/\/video\.twimg\.com[^"'\s\\]+\.mp4[^"'\s\\]*/gi) || []).forEach(u => found.push(u));
+    }
     function walkFiber(obj, dep) {
-      if (!obj || typeof obj !== "object" || dep > 16 || vis.has(obj)) return;
+      if (!obj || typeof obj !== "object" || dep > 18 || vis.has(obj)) return;
       vis.add(obj);
-      if (Array.isArray(obj)) {
-        for (let i = 0; i < Math.min(obj.length, 30); i++) walkFiber(obj[i], dep + 1);
-        return;
-      }
+      if (Array.isArray(obj)) { for (let i = 0; i < Math.min(obj.length, 32); i++) walkFiber(obj[i], dep + 1); return; }
       const list = (obj.video_info && Array.isArray(obj.video_info.variants)) ? obj.video_info.variants : (Array.isArray(obj.variants) ? obj.variants : null);
-      if (list) {
-        list.forEach(v => {
-          if (v && v.url && isValidMp4(v.url) && (!v.content_type || v.content_type.includes("mp4"))) {
-            found.push(v.url);
-          }
-        });
-      }
+      if (list) list.forEach(v => { if (v && v.url && isValidMp4(v.url) && (!v.content_type || v.content_type.includes("mp4"))) found.push(v.url); });
+      if (typeof obj.string_value === "string") pullUrlsFromStr(obj.string_value);
       for (const k in obj) {
         if (k === "return" || k === "_owner" || k === "stateNode" || k === "alternate" || k === "sibling") continue;
-        try {
-          const val = obj[k];
-          if (typeof val === "string" && val.includes("video.twimg.com")) {
-            (val.match(/https?:\\?\/\\?\/video\.twimg\.com[^"'\s\\]+\.mp4[^"'\s\\]*/gi) || []).forEach(u => found.push(u));
-          } else if (val && typeof val === "object") {
-            walkFiber(val, dep + 1);
-          }
-        } catch (e) {}
+        try { const val = obj[k]; if (typeof val === "string") pullUrlsFromStr(val); else if (val && typeof val === "object") walkFiber(val, dep + 1); } catch (e) {}
       }
     }
-    const nodes = [scopeEl, ...scopeEl.querySelectorAll("video,[data-testid='videoPlayer'],[data-testid='card.wrapper'],[data-testid='tweetPhoto'],div")].slice(0, 45);
-    for (const el of nodes) {
-      for (const k in el) {
-        if (k.startsWith("__reactProps") || k.startsWith("__reactFiber")) walkFiber(el[k], 0);
-      }
-    }
+    const nodes = [scopeEl, ...scopeEl.querySelectorAll("video,[data-testid='videoPlayer'],[data-testid='card.wrapper'],[data-testid='tweetPhoto'],div")].slice(0, 50);
+    for (const el of nodes) for (const k in el) if (k.startsWith("__reactProps") || k.startsWith("__reactFiber")) walkFiber(el[k], 0);
     return found;
   }
-
   function collectVideoForArticle(art, vid) {
-    const arr = [];
-    const scope = art || (vid ? vid.closest("div") : null);
+    const arr = [], scope = art || (vid ? vid.closest("div") : null);
     if (vid && isValidMp4(vid.currentSrc || vid.src)) arr.push(vid.currentSrc || vid.src);
     if (vid) vid.querySelectorAll("source").forEach(s => { if (isValidMp4(s.src)) arr.push(s.src); });
-
     let posterMediaId = vid ? extractMediaIdFromPoster(vid.poster) : "";
-    if (!posterMediaId && scope) {
-      const thumbImg = scope.querySelector('img[src*="video_thumb"],img[src*="amplify_video"],img[src*="tweet_video"]');
-      if (thumbImg) posterMediaId = extractMediaIdFromPoster(thumbImg.src);
-    }
-    if (posterMediaId) {
-      try {
-        performance.getEntriesByType("resource").forEach(e => {
-          if (isValidMp4(e.name) && e.name.includes(posterMediaId)) arr.push(e.name);
-        });
-      } catch (e) {}
-    }
+    if (!posterMediaId && scope) { const t = scope.querySelector('img[src*="video_thumb"],img[src*="amplify_video"],img[src*="tweet_video"]'); if (t) posterMediaId = extractMediaIdFromPoster(t.src); }
+    if (posterMediaId) { try { performance.getEntriesByType("resource").forEach(e => { if (isValidMp4(e.name) && e.name.includes(posterMediaId)) arr.push(e.name); }); } catch (e) {} }
     if (scope) extractFromScopedFiber(scope).forEach(u => arr.push(u));
     return top3Verified(arr);
   }
-
-  function openSheet(items, mediaType) {
+  function openSheet(items, mediaType, loadingMsg) {
     const old = document.getElementById("_b40_dl"); if (old) old.remove();
     const m = document.createElement("div"); m.id = "_b40_dl";
-    m.style.cssText = "position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:2147483647;width:234px;max-width:84vw;background:rgba(16,12,24,0.78);color:#FFF5EB;border:1.5px solid rgba(0,245,212,0.75);border-radius:14px;padding:7px 8px;box-shadow:0 8px 24px rgba(0,0,0,0.68);font-family:system-ui,sans-serif;font-size:10.5px;backdrop-filter:blur(6px);";
-    m.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><b style="color:#00F5D4;font-size:10.5px;">📥 ' + (mediaType || 'Media') + ' (Verified)</b><span id="_b40_dx" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 5px;font-size:11px;">✕</span></div><div id="_b40_db"></div>';
+    m.style.cssText = "position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:2147483647;width:236px;max-width:85vw;background:rgba(16,12,24,0.78);color:#FFF5EB;border:1.5px solid rgba(0,245,212,0.78);border-radius:14px;padding:7px 8px;box-shadow:0 8px 24px rgba(0,0,0,0.68);font-family:system-ui,sans-serif;font-size:10.5px;backdrop-filter:blur(6px);";
+    m.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><b style="color:#00F5D4;font-size:10.5px;">📥 ' + (mediaType || 'Media') + '</b><span id="_b40_dx" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 5px;font-size:11px;">✕</span></div><div id="_b40_db"></div>';
     document.body.appendChild(m);
     document.getElementById("_b40_dx").onclick = () => m.remove();
     const db = document.getElementById("_b40_db");
-    if (!items.length) {
-      db.innerHTML = "<div style='color:#FDA4AF;font-size:10px;'>⚠️ ভিডিও ১ সেকেন্ড প্লে করে আবার লং-প্রেস করো!</div>";
-      return;
-    }
+    if (loadingMsg) { db.innerHTML = "<div style='color:#38BDF8;font-size:10px;'>⏳ " + loadingMsg + "</div>"; return; }
+    if (!items || !items.length) { db.innerHTML = "<div style='color:#FDA4AF;font-size:10px;'>⚠️ সরাসরি MP4 পাওয়া যায়নি — ভিডিওটি খুলে আবার চেষ্টা করো।</div>"; return; }
     const tiers = ["🔥 HD", "⚡ SD", "📦 Low"];
     items.slice(0, 3).forEach((u, i) => {
       const res = (u.match(/\/(\d+x\d+)\//) || [])[1] || "";
-      const row = document.createElement("div");
-      row.style.cssText = "display:flex;align-items:center;gap:4px;background:rgba(30,22,40,0.78);border:1px solid rgba(246,201,94,0.35);border-radius:9px;padding:4px 5px;margin-bottom:4px;";
-      const lbl = document.createElement("span");
-      lbl.textContent = tiers[i] + (res ? " " + res.split("x")[0] + "p" : "");
-      lbl.style.cssText = "flex:1;font-size:9.8px;font-weight:800;color:#FDE68A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+      const row = document.createElement("div"); row.style.cssText = "display:flex;align-items:center;gap:4px;background:rgba(30,22,40,0.78);border:1px solid rgba(246,201,94,0.35);border-radius:9px;padding:4px 5px;margin-bottom:4px;";
+      const lbl = document.createElement("span"); lbl.textContent = tiers[i] + (res ? " " + res.split("x")[0] + "p" : ""); lbl.style.cssText = "flex:1;font-size:9.8px;font-weight:800;color:#FDE68A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
       const bPl = document.createElement("button"); bPl.textContent = "▶"; bPl.style.cssText = "background:#38BDF8;color:#04131C;border:0;border-radius:6px;padding:4px 7px;font-weight:900;font-size:10px;";
       bPl.onclick = () => { if (window.B40Bridge && window.B40Bridge.openInNewTab) window.B40Bridge.openInNewTab(u); else window.open(u, "_blank"); m.remove(); };
       const bCp = document.createElement("button"); bCp.textContent = "📋"; bCp.style.cssText = "background:#F59E0B;color:#1A0B05;border:0;border-radius:6px;padding:4px 7px;font-weight:900;font-size:10px;";
       bCp.onclick = () => { if (window.B40Bridge) window.B40Bridge.copyText("Media URL", u); m.remove(); };
       const bDl = document.createElement("button"); bDl.textContent = "📥"; bDl.style.cssText = "background:#10B981;color:#FFF;border:0;border-radius:6px;padding:4px 8px;font-weight:900;font-size:10px;";
       bDl.onclick = () => { if (window.B40Bridge) window.B40Bridge.downloadUrl(u); m.remove(); };
-      row.appendChild(lbl); row.appendChild(bPl); row.appendChild(bCp); row.appendChild(bDl);
-      db.appendChild(row);
+      row.appendChild(lbl); row.appendChild(bPl); row.appendChild(bCp); row.appendChild(bDl); db.appendChild(row);
     });
   }
-
-  function scanCurrent() {
-    const cy = window.innerHeight / 2;
-    const arts = [...document.querySelectorAll("article")];
-    const art = arts.find(a => { const r = a.getBoundingClientRect(); return r.top <= cy && r.bottom >= cy; }) || arts[0];
-    if (!art) { openSheet([], "Video"); return; }
-    const vid = art.querySelector("video");
-    const hasVideoBox = vid || art.querySelector('[data-testid="videoPlayer"],[data-testid="videoComponent"]');
-    if (hasVideoBox) { openSheet(collectVideoForArticle(art, vid), "Video"); return; }
-    const im = art.querySelector('img[src*="pbs.twimg.com/media"]');
-    if (im && im.src && !isVideoThumb(im.src)) {
-      const base = im.src.replace(/name=[a-z0-9_]+/i, "name=orig");
-      const orig = base.includes("name=") ? base : (base + (base.includes("?") ? "&" : "?") + "name=orig");
-      openSheet([orig, orig.replace("name=orig", "name=large"), orig.replace("name=orig", "name=medium")], "Image");
+  function resolveOrShow(art, vid) {
+    const items = collectVideoForArticle(art, vid);
+    if (items.length) { openSheet(items, "Video (Verified)"); return; }
+    const tid = extractTweetId(art);
+    if (tid && window.B40Bridge && window.B40Bridge.resolveTweetMedia) {
+      openSheet([], "Video Card", "Video Card/Blob লিংক বের করা হচ্ছে...");
+      window.B40Bridge.resolveTweetMedia(tid);
       return;
     }
     openSheet([], "Video");
   }
-
+  function scanCurrent() {
+    const cy = window.innerHeight / 2, arts = [...document.querySelectorAll("article")];
+    const art = arts.find(a => { const r = a.getBoundingClientRect(); return r.top <= cy && r.bottom >= cy; }) || arts[0];
+    if (!art) { resolveOrShow(null, null); return; }
+    const vid = art.querySelector("video");
+    if (vid || art.querySelector('[data-testid="videoPlayer"],[data-testid="videoComponent"],[data-testid="card.wrapper"]')) { resolveOrShow(art, vid); return; }
+    const im = art.querySelector('img[src*="pbs.twimg.com/media"]');
+    if (im && im.src && !isVideoThumb(im.src)) {
+      const rawImg = im.src.includes("name=") ? im.src.replace(/name=[a-z0-9_]+/i, "name=orig") : im.src + (im.src.includes("?") ? "&name=orig" : "?name=orig");
+      openSheet([rawImg, rawImg.replace("name=orig", "name=large"), rawImg.replace("name=orig", "name=medium")], "Image (Verified)"); return;
+    }
+    resolveOrShow(art, null);
+  }
   document.addEventListener("contextmenu", e => {
     const t = e.target; if (!t || !window.B40Bridge) return;
     if (t.closest && t.closest('[data-testid="tweetText"],input,textarea,[role="textbox"],p,h1,h2,h3')) return;
     if (window.getSelection && String(window.getSelection()).trim().length > 0) return;
-
     const art = t.closest ? t.closest("article") : null;
     const vBox = t.tagName === "VIDEO" ? t : (t.closest ? t.closest("[data-testid='videoPlayer'],[data-testid='videoComponent'],[data-testid='card.wrapper'],video") : null);
     const isImg = t.tagName === "IMG";
-    const imgIsVideoPoster = isImg && (isVideoThumb(t.src) || Boolean(vBox));
-
-    if (vBox || imgIsVideoPoster) {
-      const vid = vBox ? (vBox.tagName === "VIDEO" ? vBox : vBox.querySelector("video")) : (art ? art.querySelector("video") : null);
-      const items = collectVideoForArticle(art, vid);
-      if (!items.length) return;
-      e.preventDefault();
-      openSheet(items, "Video");
+    if (vBox || (isImg && isVideoThumb(t.src))) {
+      e.preventDefault(); e.stopPropagation();
+      resolveOrShow(art, vBox ? (vBox.tagName === "VIDEO" ? vBox : vBox.querySelector("video")) : (art ? art.querySelector("video") : null));
       return;
     }
-
     if (isImg && t.src && t.src.startsWith("http") && !t.src.includes("emoji") && !isVideoThumb(t.src)) {
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       const rawImg = t.src.includes("pbs.twimg.com") ? (t.src.includes("name=") ? t.src.replace(/name=[a-z0-9_]+/i, "name=orig") : t.src + (t.src.includes("?") ? "&name=orig" : "?name=orig")) : t.src;
-      const items = t.src.includes("pbs.twimg.com") ? [rawImg, rawImg.replace("name=orig", "name=large"), rawImg.replace("name=orig", "name=medium")] : [rawImg];
-      openSheet(items, "Image");
+      openSheet(t.src.includes("pbs.twimg.com") ? [rawImg, rawImg.replace("name=orig", "name=large"), rawImg.replace("name=orig", "name=medium")] : [rawImg], "Image (Verified)");
     }
   }, true);
-
   window.__b40Sniff = { openSheet, scanCurrent };
 })();
 ANTIV1_EOF_SNIFFER_JS
@@ -1314,58 +1290,85 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     const p = (location.pathname || "").toLowerCase();
     return p.includes("/i/flow/") || p.includes("/i/jf/") || p.includes("signup") || p.includes("setup_profile") || p.includes("/settings/profile");
   }
-
   function isVisible(el) {
     if (!el || el.disabled || el.readOnly) return false;
     const r = el.getBoundingClientRect();
     return r.width > 20 && r.height > 12 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none";
   }
-
+  function getFieldLabel(el) {
+    const lbl = el.closest ? el.closest("label") : null;
+    return ((el.getAttribute("aria-label") || "") + " " + (el.getAttribute("placeholder") || "") + " " + (lbl ? lbl.innerText : "")).toLowerCase();
+  }
   function findVisibleStepInputs() {
     const allInputs = [...document.querySelectorAll("input, textarea")].filter(isVisible);
+    const allSelects = [...document.querySelectorAll("select")].filter(isVisible);
     let nameEl = null, userEl = null, passEl = null, bioEl = null, webEl = null;
-    const bodyLow = (document.body?.innerText || "").slice(0, 800).toLowerCase();
-    const isUsernameScreen = bodyLow.includes("username") || bodyLow.includes("what should we call you") || location.pathname.toLowerCase().includes("username");
+    let dobMonth = null, dobDay = null, dobYear = null;
+    const bodyLow = (document.body?.innerText || "").slice(0, 900).toLowerCase();
+    const isUsernameScreen = bodyLow.includes("what should we call you") || bodyLow.includes("choose a username") || location.pathname.toLowerCase().includes("username");
 
     for (const el of allInputs) {
       const nm = (el.getAttribute("name") || "").toLowerCase();
       const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
       const tp = (el.getAttribute("type") || "text").toLowerCase();
       const dt = (el.getAttribute("data-testid") || "").toLowerCase();
-      const ph = (el.getAttribute("placeholder") || "").toLowerCase();
-
-      if (nm.includes("email") || ac.includes("email") || tp === "email" || nm.includes("phone") || nm.includes("verif") || nm.includes("code") || tp === "tel") {
-        continue;
-      }
-      if (tp === "password" || nm.includes("password")) {
-        passEl = el;
-      } else if (el.tagName === "TEXTAREA" || nm.includes("description") || dt.includes("bio")) {
-        bioEl = el;
-      } else if (tp === "url" || nm === "url" || ph.includes("website")) {
-        webEl = el;
-      } else if (nm === "username" || ac === "username" || ph.includes("username") || (isUsernameScreen && (nm === "text" || tp === "text"))) {
-        userEl = el;
-      } else if (nm === "name" || nm === "displayname" || ac === "name") {
-        nameEl = el;
-      }
+      const lb = getFieldLabel(el);
+      if (nm.includes("email") || ac.includes("email") || tp === "email" || nm.includes("phone") || nm.includes("verif") || nm.includes("code") || tp === "tel" || lb.includes("email") || lb.includes("phone")) continue;
+      if (tp === "password" || nm.includes("password") || lb.includes("password")) passEl = el;
+      else if (el.tagName === "TEXTAREA" || nm.includes("description") || dt.includes("bio") || lb.includes("bio")) bioEl = el;
+      else if (tp === "url" || nm === "url" || lb.includes("website")) webEl = el;
+      else if (nm === "username" || ac === "username" || lb.includes("username") || (isUsernameScreen && (nm === "text" || tp === "text"))) userEl = el;
+      else if (nm === "name" || nm === "displayname" || ac === "name" || (lb.includes("name") && !lb.includes("username"))) nameEl = el;
     }
-    return { nameEl, userEl, passEl, bioEl, webEl };
+    for (const sel of allSelects) {
+      const al = ((sel.getAttribute("aria-label") || "") + " " + (sel.id || "") + " " + getFieldLabel(sel)).toLowerCase();
+      if (al.includes("month")) dobMonth = sel;
+      else if (al.includes("day")) dobDay = sel;
+      else if (al.includes("year")) dobYear = sel;
+    }
+    if (!dobMonth && !dobDay && !dobYear && allSelects.length >= 3) { dobMonth = allSelects[0]; dobDay = allSelects[1]; dobYear = allSelects[2]; }
+    return { nameEl, userEl, passEl, bioEl, webEl, dobMonth, dobDay, dobYear };
   }
-
   function setReactVal(el, val) {
     if (!el || !val) return false;
     try {
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, "value");
       el.focus();
-      if (desc && desc.set) desc.set.call(el, val);
-      else el.value = val;
+      if (desc && desc.set) desc.set.call(el, val); else el.value = val;
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     } catch (e) { return false; }
   }
-
+  function setReactSelect(sel, targetVal) {
+    if (!sel || targetVal == null) return false;
+    try {
+      const strVal = String(targetVal);
+      const match = [...sel.options].find(o => o.value === strVal || o.text.trim().toLowerCase() === strVal.toLowerCase());
+      if (!match) return false;
+      const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+      sel.focus();
+      if (desc && desc.set) desc.set.call(sel, match.value); else sel.value = match.value;
+      sel.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    } catch (e) { return false; }
+  }
+  function parseDobParts(dobStr) {
+    const months = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+    let m = 1 + Math.floor(Math.random() * 12), d = 1 + Math.floor(Math.random() * 27), y = 1994 + Math.floor(Math.random() * 9);
+    if (dobStr && typeof dobStr === "string") {
+      const mt = dobStr.match(/([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})/);
+      if (mt) {
+        const mi = months.indexOf(mt[1].toLowerCase());
+        if (mi >= 0) m = mi + 1;
+        d = Math.min(28, Math.max(1, parseInt(mt[2], 10)));
+        y = Math.min(2003, Math.max(1990, parseInt(mt[3], 10)));
+      }
+    }
+    return { m, d, y };
+  }
   function watchSetupProfileError() {
     try {
       const p = (location.pathname || "").toLowerCase();
@@ -1373,23 +1376,15 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
       const txt = (document.body?.innerText || "").slice(0, 700).toLowerCase();
       if (txt.includes("something went wrong") || txt.includes("try reloading")) {
         const tries = parseInt(sessionStorage.getItem("_av2_sp_tries") || "0", 10);
-        if (tries === 0) {
-          sessionStorage.setItem("_av2_sp_tries", "1");
-          location.replace("https://x.com/settings/profile");
-        } else if (tries === 1) {
-          sessionStorage.setItem("_av2_sp_tries", "2");
-          location.replace("https://mobile.x.com/settings/profile");
-        }
+        if (tries === 0) { sessionStorage.setItem("_av2_sp_tries", "1"); location.replace("https://x.com/settings/profile"); }
+        else if (tries === 1) { sessionStorage.setItem("_av2_sp_tries", "2"); location.replace("https://mobile.x.com/settings/profile"); }
       } else if (document.querySelector('input[name="displayName"], textarea[name="description"]')) {
         sessionStorage.removeItem("_av2_sp_tries");
       }
     } catch (e) {}
   }
 
-  let curPersona = null;
-  let dismissedStepKey = "";
-  let autoFilledStepKey = "";
-
+  let curPersona = null, dismissedStepKey = "", autoFilledStepKey = "";
   function fetchPersonaFromNative() {
     try {
       if (window.B40Bridge && window.B40Bridge.getFreshPersonaJson) {
@@ -1398,16 +1393,14 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
       }
     } catch (e) {}
     const rnd = Math.floor(100 + Math.random() * 899);
-    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd, lang: "ES" };
+    return { full_name: "Elena Vega", username: "elena_v" + rnd, password: "El#" + (10000 + rnd * 13) + "v!", dob: "May 18, 1996", bio: "Visual curator & design fan", website: "https://linktr.ee/elena_v" + rnd };
   }
-
   function mutateUsername() {
     if (!curPersona) curPersona = fetchPersonaFromNative();
     const base = (curPersona.username || "user_v2").replace(/[_-]?\d+$/, "").slice(0, 8);
     curPersona.username = base + "_" + Math.floor(100 + Math.random() * 899);
     return curPersona;
   }
-
   function fillActiveStepAndSave(p) {
     if (!p) return;
     const f = findVisibleStepInputs();
@@ -1417,64 +1410,38 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     if (f.passEl && setReactVal(f.passEl, p.password)) count++;
     if (f.bioEl  && setReactVal(f.bioEl,  p.bio)) count++;
     if (f.webEl  && setReactVal(f.webEl,  p.website)) count++;
-
+    if (f.dobMonth || f.dobDay || f.dobYear) {
+      const dob = parseDobParts(p.dob);
+      if (f.dobMonth && setReactSelect(f.dobMonth, dob.m)) count++;
+      if (f.dobDay   && setReactSelect(f.dobDay,   dob.d)) count++;
+      if (f.dobYear  && setReactSelect(f.dobYear,  dob.y)) count++;
+    }
     if (count > 0 && window.B40Bridge && window.B40Bridge.savePersonaCreds) {
-      window.B40Bridge.savePersonaCreds(
-        f.nameEl ? (p.full_name || "") : "",
-        f.userEl ? (p.username || "") : "",
-        f.passEl ? (p.password || "") : "",
-        f.bioEl  ? (p.bio || "") : ""
-      );
+      window.B40Bridge.savePersonaCreds(f.nameEl ? (p.full_name || "") : "", f.userEl ? (p.username || "") : "", f.passEl ? (p.password || "") : "", f.bioEl ? (p.bio || "") : "");
     }
     const st = document.getElementById("_av2_af_st");
-    if (st) st.textContent = count > 0 ? ("✅ এই স্টেপে বসে সেভ হয়েছে (" + count + " ফিল্ড)") : "⚠️ এই স্ক্রিনে বসানোর ইনপুট নেই";
+    if (st) st.textContent = count > 0 ? ("✅ বসে সেভ হয়েছে (" + count + " ফিল্ড)") : "⚠️ এই স্ক্রিনে ইনপুট নেই";
   }
-
   function renderPopup() {
+    if (document.hidden) return;
     watchSetupProfileError();
-    if (!isTargetRoute()) {
-      const old = document.getElementById("_av2_af_bar");
-      if (old) old.remove();
-      return;
-    }
+    if (!isTargetRoute()) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
     const f = findVisibleStepInputs();
-    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.webEl].join("");
-    const hasField = Boolean(f.nameEl || f.userEl || f.passEl || f.bioEl || f.webEl);
-    if (!hasField) {
-      const old = document.getElementById("_av2_af_bar");
-      if (old) old.remove();
-      return;
-    }
+    const hasDob = Boolean(f.dobMonth || f.dobDay || f.dobYear);
+    const stepKey = location.pathname + "|" + [!!f.nameEl, !!f.userEl, !!f.passEl, !!f.bioEl, !!f.webEl, hasDob].join("");
+    if (!(f.nameEl || f.userEl || f.passEl || f.bioEl || f.webEl || hasDob)) { const old = document.getElementById("_av2_af_bar"); if (old) old.remove(); return; }
     if (dismissedStepKey === stepKey) return;
     if (!curPersona) curPersona = fetchPersonaFromNative();
-
     try {
       if (window.B40Bridge && window.B40Bridge.isAutoPersonaFillEnabled && window.B40Bridge.isAutoPersonaFillEnabled()) {
-        if (autoFilledStepKey !== stepKey) {
-          autoFilledStepKey = stepKey;
-          setTimeout(() => fillActiveStepAndSave(curPersona), 420);
-        }
+        if (autoFilledStepKey !== stepKey) { autoFilledStepKey = stepKey; setTimeout(() => fillActiveStepAndSave(curPersona), 450); }
       }
     } catch (e) {}
-
     let bar = document.getElementById("_av2_af_bar");
     if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "_av2_af_bar";
-      bar.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483647;background:rgba(15,20,38,0.88);color:#F8FAFC;border:1.5px solid #00F5D4;border-radius:14px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,0.8);font-family:system-ui,sans-serif;font-size:11px;backdrop-filter:blur(6px);";
-      bar.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <b style="color:#00F5D4;font-size:11px;">🧬 Smart Step Autofill</b>
-          <span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span>
-        </div>
-        <div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
-        <div style="display:flex;gap:5px;">
-          <button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button>
-          <button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button>
-          <button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button>
-        </div>
-        <div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>
-      `;
+      bar = document.createElement("div"); bar.id = "_av2_af_bar";
+      bar.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483647;background:rgba(15,20,38,0.86);color:#F8FAFC;border:1.5px solid #00F5D4;border-radius:14px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,0.8);font-family:system-ui,sans-serif;font-size:11px;backdrop-filter:blur(6px);";
+      bar.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><b style="color:#00F5D4;font-size:11px;">🧬 Smart Step Autofill (Name + DOB)</b><span id="_av2_af_x" style="color:#FB7185;font-weight:900;cursor:pointer;padding:1px 6px;">✕</span></div><div id="_av2_af_info" style="font-size:10.5px;color:#E2E8F0;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div style="display:flex;gap:5px;"><button id="_av2_af_go" style="flex:1.2;background:#10B981;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:900;font-size:10.5px;">⚡ বসাও</button><button id="_av2_af_user" style="flex:1;background:#0EA5E9;color:#fff;border:0;border-radius:8px;padding:6px 5px;font-weight:800;font-size:10.5px;">🎲 @User</button><button id="_av2_af_roll" style="flex:0.8;background:#334155;color:#F6C95E;border:1px solid #F6C95E;border-radius:8px;padding:6px 4px;font-weight:800;font-size:10px;">🔄 New</button></div><div id="_av2_af_st" style="font-size:9.8px;color:#38BDF8;margin-top:4px;"></div>`;
       document.body.appendChild(bar);
       document.getElementById("_av2_af_x").onclick = () => { dismissedStepKey = stepKey; bar.remove(); };
       document.getElementById("_av2_af_go").onclick = () => fillActiveStepAndSave(curPersona);
@@ -1483,13 +1450,12 @@ cat << 'ANTIV2_EOF_AUTOFILL_JS' > "$ROOT/app/src/main/assets/x_autofill_v2.js"
     }
     function updateInfo() {
       const info = document.getElementById("_av2_af_info");
-      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • @" + curPersona.username + " • 🔑 " + curPersona.password;
+      if (info && curPersona) info.textContent = "👤 " + curPersona.full_name + " • 📅 " + (curPersona.dob || "May 18, 1996") + " • @" + curPersona.username;
     }
     updateInfo();
   }
-
-  setInterval(renderPopup, 1400);
-  setTimeout(renderPopup, 550);
+  setInterval(renderPopup, 2200);
+  setTimeout(renderPopup, 600);
 })();
 ANTIV2_EOF_AUTOFILL_JS
 
@@ -1673,16 +1639,16 @@ public class ConfigStore {
 
     // Search Engine Switcher (0=Google, 1=DuckDuckGo, 2=Brave, 3=Bing, 4=Yandex)
     public static int getSearchEngineIndex(Context c) { return Math.abs(getInt(c, "search_engine_idx", 0)) % 5; }
-    public static void setSearchEngineIndex(Context c, int idx) { setInt(c, "search_engine_idx", Math.abs(idx) % 5); }
+    public static void setSearchEngineIndex(Context c, int idx) { setInt(c, "search_engine_idx", Math.abs(idx) % 18); }
 
     // Persona Language & Mature Anime Avatar Style
     public static String getPersonaLang(Context c) { return getStr(c, "persona_lang", "MIX"); }
     public static void setPersonaLang(Context c, String l) { setStr(c, "persona_lang", l); }
 
-    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 8; }
-    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 8); }
+    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 18; }
+    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 18); }
     public static int getAvatarSceneIdx(Context c) { return Math.abs(getInt(c, "avatar_scene_idx", 0)) % 5; }
-    public static void setAvatarSceneIdx(Context c, int idx) { setInt(c, "avatar_scene_idx", Math.abs(idx) % 5); }
+    public static void setAvatarSceneIdx(Context c, int idx) { setInt(c, "avatar_scene_idx", Math.abs(idx) % 18); }
     public static boolean isAutoPersonaFillEnabled(Context c) { return getBool(c, "opt_auto_persona_fill", true); }
     public static void setAutoPersonaFillEnabled(Context c, boolean on) { setBool(c, "opt_auto_persona_fill", on); }
     public static boolean isBlockAllMedia(Context c) { return getBool(c, "opt_block_all_media", false); }
@@ -1734,6 +1700,8 @@ public class ConfigStore {
     public static void setLightingIntensityPct(Context c, int v) { setLightIntEq(c, v); }
 
     // 0=DJ Strobe, 1=Neon Chase, 2=Biye-Bari Twinkle, 3=Choco Pulse, 4=OFF
+    public static int getTubeWidthDp(Context c) { return Math.max(2, Math.min(8, getInt(c, "eq_tube_dp", 3))); }
+    public static void setTubeWidthDp(Context c, int v) { setInt(c, "eq_tube_dp", Math.max(2, Math.min(8, v))); }
     public static int getLightingMode(Context c) { return Math.max(0, Math.min(4, getInt(c, "opt_light_mode", 4))); }
     public static void setLightingMode(Context c, int mode) { setInt(c, "opt_light_mode", Math.max(0, Math.min(4, mode))); }
 
@@ -1814,7 +1782,7 @@ public class ConfigStore {
     public static boolean isMediaLoadEnabled(Context c) { return getBool(c, "opt_media_load_on", true); }
     public static void setMediaLoadEnabled(Context c, boolean on) { setBool(c, "opt_media_load_on", on); }
     public static int getAvatarTemplateIdx(Context c) { return Math.abs(getInt(c, "av_tpl_idx", 0)) % 50; }
-    public static void setAvatarTemplateIdx(Context c, int idx) { setInt(c, "av_tpl_idx", Math.abs(idx) % 50); }
+    public static void setAvatarTemplateIdx(Context c, int idx) { setInt(c, "av_tpl_idx", Math.abs(idx) % 18); }
     public static boolean isAvatarTemplateLocked(Context c) { return getBool(c, "av_tpl_locked", false); }
     public static void setAvatarTemplateLocked(Context c, boolean on) { setBool(c, "av_tpl_locked", on); }
     public static int getAvatarOutputType(Context c) { return Math.abs(getInt(c, "av_out_type", 0)) % 3; }
@@ -2315,23 +2283,53 @@ import java.util.Random;
 public class AnimeAvatarGenerator {
 
     public static final String[] STYLE_NAMES = new String[]{
-        "🌸 1. Japanese Anime Muse (Mature Portrait)",
-        "🕶️ 2. Cyber Streetwear Hoodie + Neon Visor",
-        "🌙 3. Viral Sunset Editorial Silhouette",
-        "👑 4. Dark Luxury Masked VIP + 24K Crown",
-        "🦊 5. Urban Kitsune / Neko Night Anime",
-        "𝕏 6. Modded X-Logo + Dollar ($) Viral Art",
-        "🌀 7. Pinterest Trending Vector Wave Art",
-        "💎 8. Viral Post Card (Monogram + Caption)"
+        "01. 🌸 Seinen Anime Muse (Editorial)",
+        "02. ⚔️ Cyber Ronin / Samurai Anime",
+        "03. 🕶️ Tokyo Streetwear Neon Visor",
+        "04. 🌙 Sunset Noir Profile Silhouette",
+        "05. 👑 Masked Luxury VIP + 24K Crown",
+        "06. 🦊 Urban Kitsune Night Anime",
+        "07. 𝕏 Pro X-Brand Obsidian + Gold",
+        "08. 🌀 Pinterest Liquid Wave Vector",
+        "09. 🏛️ Minimalist Swiss Editorial Poster",
+        "10. 🔮 Liquid Chrome 3D Sphere",
+        "11. 📐 Neon Origami Facet Vector",
+        "12. 🖤 Dark Marble + 24K Gold Veins",
+        "13. 🌅 Vaporwave Retro Horizon Grid",
+        "14. 🎨 Bauhaus Geometric Art Pro",
+        "15. ✨ Holographic Frosted Glass Ring",
+        "16. ⚡ Tech Matrix Circuit Emblem",
+        "17. 🍫 Melted Belgian Velvet Aura",
+        "18. 💎 Viral X-Post Headline Card"
     };
 
     public static final String[] SCENE_NAMES = new String[]{
-        "🌆 Tokyo Neon Night",
+        "🌆 Tokyo Cyber Night",
         "🌸 Sakura Twilight",
         "🍫 Melted Velvet Choco",
         "🌊 Arctic Aurora Glass",
         "👑 Royal 24K Obsidian"
     };
+
+    private static final java.util.concurrent.atomic.AtomicLong SEED_COUNTER = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+
+    public static long nextGuaranteedUniqueSeed() {
+        return Math.abs((SEED_COUNTER.incrementAndGet() * 0x9E3779B97F4A7C15L) ^ System.nanoTime()) + 1L;
+    }
+
+    public static Bitmap generateStudioMedia(long seed, int tpl, int sceneOrMode, String label) {
+        boolean postMode = (tpl == 17);
+        return generateMatureAnimeAvatar(seed, tpl, sceneOrMode, label, postMode, postMode ? label : "");
+    }
+
+    public static String bitmapToBase64Jpeg(Bitmap bmp) {
+        if (bmp == null) return "";
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos);
+            return android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Throwable e) { return ""; }
+    }
 
     public static Bitmap generateMatureAnimeAvatar(long seed, int archetypeIdx) {
         return generateMatureAnimeAvatar(seed, archetypeIdx, (int) (Math.abs(seed) % SCENE_NAMES.length), "X", false, "");
@@ -2348,7 +2346,7 @@ public class AnimeAvatarGenerator {
         Canvas cv = new Canvas(bmp);
         int arch = Math.abs(archetypeIdx) % STYLE_NAMES.length;
         int scn = Math.abs(sceneIdx) % SCENE_NAMES.length;
-        Random r = new Random(seed ^ ((long) (arch * 37 + scn * 13) * 0x9E3779B97F4A7C15L));
+        Random r = new Random(seed ^ ((long) (arch * 97 + scn * 31) * 0x9E3779B97F4A7C15L));
 
         int[][] scenes = {
             {0xFF070B19, 0xFF1E1B4B, 0xFF00F5D4, 0xFFFF007F},
@@ -2360,302 +2358,243 @@ public class AnimeAvatarGenerator {
         int[] pal = scenes[scn];
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(0, 0, W * 0.7f, H, new int[]{pal[0], pal[1], pal[2]}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-        cv.drawRect(0, 0, W, H, p);
-        p.setShader(null);
+        p.setShader(new LinearGradient(0, 0, W * 0.75f, H, new int[]{pal[0], pal[1], pal[2]}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, W, H, p); p.setShader(null);
 
         Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
-        halo.setShader(new RadialGradient(W * 0.5f, H * 0.42f, Math.min(W, H) * 0.44f, Color.argb(145, Color.red(pal[3]), Color.green(pal[3]), Color.blue(pal[3])), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-        cv.drawCircle(W * 0.5f, H * 0.42f, Math.min(W, H) * 0.44f, halo);
-
-        for (int i = 0; i < 16; i++) {
-            p.setColor(Color.argb(18 + r.nextInt(38), 255, 255, 255));
-            cv.drawCircle(r.nextInt(W), r.nextInt(H), 14 + r.nextInt(72), p);
-        }
+        halo.setShader(new RadialGradient(W * 0.5f, H * 0.42f, Math.min(W, H) * 0.46f, Color.argb(140, Color.red(pal[3]), Color.green(pal[3]), Color.blue(pal[3])), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        cv.drawCircle(W * 0.5f, H * 0.42f, Math.min(W, H) * 0.46f, halo);
 
         cv.save();
         float sc = Math.min(W, H) / 1024f;
         cv.translate((W - 1024f * sc) * 0.5f, (H - 1024f * sc) * 0.5f);
         cv.scale(sc, sc);
         switch (arch) {
-            case 1: drawCyberHoodieVisor(cv, r, pal); break;
-            case 2: drawSunsetEditorialSilhouette(cv, r, pal); break;
-            case 3: drawDarkLuxuryMaskedCrown(cv, r, pal); break;
-            case 4: drawUrbanKitsuneNeko(cv, r, pal); break;
-            case 5: drawModdedXDollarArt(cv, r, pal); break;
-            case 6: drawTrendingVectorWaves(cv, r, pal); break;
-            case 7: drawLuxuryMonogramPost(cv, r, pal, monogram, postCaption); break;
-            default: drawAnimeMusePortrait(cv, r, pal); break;
+            case 0: drawAnimeMuse(cv, r, pal); break;
+            case 1: drawCyberRonin(cv, r, pal); break;
+            case 2: drawStreetwearVisor(cv, r, pal); break;
+            case 3: drawSunsetSilhouette(cv, r, pal); break;
+            case 4: drawLuxuryMaskedCrown(cv, r, pal); break;
+            case 5: drawUrbanKitsune(cv, r, pal); break;
+            case 6: drawProXBrand(cv, r, pal); break;
+            case 7: drawLiquidWaves(cv, r, pal); break;
+            case 8: drawSwissPoster(cv, r, pal, monogram); break;
+            case 9: drawLiquidChromeSphere(cv, r, pal); break;
+            case 10: drawNeonOrigami(cv, r, pal); break;
+            case 11: drawDarkMarbleGold(cv, r, pal); break;
+            case 12: drawVaporwaveGrid(cv, r, pal); break;
+            case 13: drawBauhausPro(cv, r, pal); break;
+            case 14: drawHolographicGlass(cv, r, pal, monogram); break;
+            case 15: drawTechCircuit(cv, r, pal); break;
+            case 16: drawVelvetAura(cv, r, pal); break;
+            default: drawHeadlineCard(cv, r, pal, monogram, postCaption); break;
         }
         cv.restore();
 
-        if (isPostBanner && postCaption != null && !postCaption.trim().isEmpty() && arch != 7) {
-            Paint barP = new Paint(Paint.ANTI_ALIAS_FLAG);
-            barP.setColor(Color.argb(175, 8, 12, 24));
-            cv.drawRoundRect(new RectF(48, H - 122, W - 48, H - 30), 26, 26, barP);
-            Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
-            txt.setColor(0xFFFFF7ED); txt.setTextSize(38f); txt.setTypeface(Typeface.DEFAULT_BOLD);
-            txt.setTextAlign(Paint.Align.CENTER);
-            String clip = postCaption.trim();
-            if (clip.length() > 46) clip = clip.substring(0, 46) + "...";
-            cv.drawText(clip, W * 0.5f, H - 64, txt);
+        if (isPostBanner && postCaption != null && !postCaption.trim().isEmpty() && arch != 17) {
+            Paint barP = new Paint(Paint.ANTI_ALIAS_FLAG); barP.setColor(Color.argb(180, 8, 12, 24));
+            cv.drawRoundRect(new RectF(44, H - 118, W - 44, H - 28), 24, 24, barP);
+            Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG); txt.setColor(0xFFFFF7ED); txt.setTextSize(36f);
+            txt.setTypeface(Typeface.DEFAULT_BOLD); txt.setTextAlign(Paint.Align.CENTER);
+            String clip = postCaption.trim(); if (clip.length() > 46) clip = clip.substring(0, 46) + "...";
+            cv.drawText(clip, W * 0.5f, H - 62, txt);
         }
 
         Paint grain = new Paint();
-        for (int i = 0; i < 3200; i++) {
+        for (int i = 0; i < 3000; i++) {
             int gx = r.nextInt(W), gy = r.nextInt(H);
-            grain.setColor(Color.argb(12 + r.nextInt(18), r.nextInt(256), r.nextInt(256), r.nextInt(256)));
+            grain.setColor(Color.argb(11 + r.nextInt(16), r.nextInt(256), r.nextInt(256), r.nextInt(256)));
             cv.drawRect(gx, gy, gx + 4, gy + 4, grain);
         }
         return bmp;
     }
 
-    private static void drawModdedXDollarArt(Canvas cv, Random r, int[] pal) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(Color.argb(150, 8, 15, 28));
-        cv.drawRoundRect(new RectF(110, 110, 914, 914), 160, 160, p);
-        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        stroke.setStyle(Paint.Style.STROKE); stroke.setStrokeWidth(16f);
-        stroke.setShader(new LinearGradient(110, 110, 914, 914, pal[2], pal[3], Shader.TileMode.CLAMP));
-        cv.drawRoundRect(new RectF(110, 110, 914, 914), 160, 160, stroke);
-
-        p.setShader(new LinearGradient(210, 210, 814, 814, 0xFFFFD700, 0xFFF59E0B, Shader.TileMode.CLAMP));
-        Path x1 = new Path(); x1.moveTo(215, 220); x1.lineTo(345, 220); x1.lineTo(810, 805); x1.lineTo(680, 805); x1.close();
-        cv.drawPath(x1, p);
-
-        p.setShader(new LinearGradient(810, 220, 215, 805, pal[2], pal[3], Shader.TileMode.CLAMP));
-        Path x2 = new Path(); x2.moveTo(695, 220); x2.lineTo(810, 220); x2.lineTo(330, 805); x2.lineTo(215, 805); x2.close();
-        cv.drawPath(x2, p);
-        p.setShader(null);
-
-        p.setColor(0xFF10B981); cv.drawCircle(512, 230, 74, p);
-        p.setColor(0xFFF59E0B); cv.drawCircle(512, 794, 74, p);
-        Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
-        txt.setColor(0xFFFFFFFF); txt.setTextSize(96f); txt.setTypeface(Typeface.DEFAULT_BOLD); txt.setTextAlign(Paint.Align.CENTER);
-        cv.drawText("$", 512, 265, txt);
-        txt.setColor(0xFF140805);
-        cv.drawText("$", 512, 829, txt);
+    private static void drawProXBrand(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(0xFF0A0D14);
+        cv.drawRoundRect(new RectF(104, 104, 920, 920), 180, 180, p);
+        Paint st = new Paint(Paint.ANTI_ALIAS_FLAG); st.setStyle(Paint.Style.STROKE); st.setStrokeWidth(10f);
+        st.setShader(new LinearGradient(104, 104, 920, 920, pal[2], pal[3], Shader.TileMode.CLAMP));
+        cv.drawRoundRect(new RectF(104, 104, 920, 920), 180, 180, st);
+        p.setShader(new LinearGradient(220, 220, 804, 804, 0xFFFFF7ED, pal[2], Shader.TileMode.CLAMP));
+        Path a = new Path(); a.moveTo(235, 225); a.lineTo(355, 225); a.lineTo(790, 800); a.lineTo(670, 800); a.close(); cv.drawPath(a, p);
+        p.setShader(new LinearGradient(790, 225, 235, 800, pal[3], 0xFFFFD700, Shader.TileMode.CLAMP));
+        Path b = new Path(); b.moveTo(690, 225); b.lineTo(790, 225); b.lineTo(335, 800); b.lineTo(235, 800); b.close(); cv.drawPath(b, p);
+        p.setShader(null); st.setShader(null); st.setColor(0xFF0A0D14); st.setStrokeWidth(16f);
+        cv.drawLine(285, 240, 740, 785, st);
     }
-
-    private static void drawTrendingVectorWaves(Canvas cv, Random r, int[] pal) {
+    private static void drawCyberRonin(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(0xFF0B0F1A);
+        Path hat = new Path(); hat.moveTo(110, 420); hat.lineTo(512, 180); hat.lineTo(914, 420); hat.quadTo(512, 360, 110, 420); hat.close(); cv.drawPath(hat, p);
+        Paint neon = new Paint(Paint.ANTI_ALIAS_FLAG); neon.setStyle(Paint.Style.STROKE); neon.setStrokeWidth(10f); neon.setColor(pal[2]); cv.drawPath(hat, neon);
+        Path body = new Path(); body.moveTo(190, 1024); body.cubicTo(240, 660, 380, 580, 512, 580); body.cubicTo(644, 580, 784, 660, 834, 1024); body.close(); cv.drawPath(body, p);
+        p.setColor(pal[3]); cv.drawRoundRect(new RectF(390, 445, 480, 466), 10, 10, p); cv.drawRoundRect(new RectF(544, 445, 634, 466), 10, 10, p);
+        neon.setColor(pal[2]); neon.setStrokeWidth(14f); cv.drawLine(760, 210, 290, 940, neon);
+    }
+    private static void drawSwissPoster(Canvas cv, Random r, int[] pal, String mono) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(0xFF0E1117); cv.drawRect(90, 90, 934, 934, p);
+        p.setColor(pal[2]); cv.drawRect(90, 90, 440, 440, p); p.setColor(pal[3]); cv.drawCircle(680, 680, 210, p);
+        Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG); txt.setColor(0xFFFFFFFF); txt.setTextSize(260f); txt.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        cv.drawText((mono != null && !mono.trim().isEmpty()) ? mono.trim().substring(0, 1).toUpperCase() : "X", 170, 355, txt);
+    }
+    private static void drawLiquidChromeSphere(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new RadialGradient(420, 390, 360, new int[]{0xFFFFFFFF, pal[2], pal[1], 0xFF070912}, new float[]{0f, 0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawCircle(512, 512, 340, p); p.setShader(null);
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG); ring.setStyle(Paint.Style.STROKE); ring.setStrokeWidth(14f); ring.setColor(pal[3]);
+        cv.drawOval(new RectF(100, 390, 924, 634), ring);
+    }
+    private static void drawNeonOrigami(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int i = 0; i < 14; i++) {
+            Path tri = new Path(); float x1 = 120 + r.nextInt(780), y1 = 120 + r.nextInt(780);
+            tri.moveTo(x1, y1); tri.lineTo(x1 + r.nextInt(260) - 130, y1 + r.nextInt(260) - 130); tri.lineTo(x1 + r.nextInt(260) - 130, y1 + r.nextInt(260) - 130); tri.close();
+            int c = (i % 2 == 0) ? pal[2] : pal[3]; p.setColor(Color.argb(95 + r.nextInt(110), Color.red(c), Color.green(c), Color.blue(c))); cv.drawPath(tri, p);
+        }
+    }
+    private static void drawDarkMarbleGold(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(0xFF0A0A0D); cv.drawRect(0, 0, 1024, 1024, p);
+        Paint vein = new Paint(Paint.ANTI_ALIAS_FLAG); vein.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i < 12; i++) {
+            Path v = new Path(); float x = r.nextInt(1024), y = 0; v.moveTo(x, y);
+            for (int step = 0; step < 8; step++) { x += r.nextInt(180) - 90; y += 140; v.lineTo(x, y); }
+            vein.setStrokeWidth(2f + r.nextFloat() * 7f); vein.setColor(Color.argb(120 + r.nextInt(120), 255, 215, 95)); cv.drawPath(v, vein);
+        }
+    }
+    private static void drawVaporwaveGrid(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setShader(new LinearGradient(512, 140, 512, 580, 0xFFFFD700, 0xFFFF007F, Shader.TileMode.CLAMP));
+        cv.drawCircle(512, 390, 230, p); p.setShader(null);
+        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG); g.setColor(pal[2]); g.setStrokeWidth(5f);
+        for (int y = 580; y <= 1024; y += 44) cv.drawLine(0, y, 1024, y, g);
+        for (int x = -400; x <= 1424; x += 130) cv.drawLine(512, 560, x, 1024, g);
+    }
+    private static void drawBauhausPro(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(pal[2]); cv.drawArc(new RectF(120, 120, 904, 904), 0, 180, true, p);
+        p.setColor(pal[3]); cv.drawArc(new RectF(200, 200, 824, 824), 180, 180, true, p);
+        p.setColor(0xFFFFF7ED); cv.drawCircle(512, 512, 130, p);
+    }
+    private static void drawHolographicGlass(Canvas cv, Random r, int[] pal, String mono) {
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG); ring.setStyle(Paint.Style.STROKE); ring.setStrokeWidth(22f);
+        ring.setShader(new LinearGradient(140, 140, 884, 884, pal[2], pal[3], Shader.TileMode.CLAMP)); cv.drawCircle(512, 512, 330, ring);
+        Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG); glass.setColor(Color.argb(120, 15, 22, 38)); cv.drawCircle(512, 512, 305, glass);
+        Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG); txt.setColor(0xFFFFFFFF); txt.setTextSize(290f); txt.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD)); txt.setTextAlign(Paint.Align.CENTER);
+        cv.drawText((mono != null && !mono.trim().isEmpty()) ? mono.trim().substring(0, 1).toUpperCase() : "V", 512, 610, txt);
+    }
+    private static void drawTechCircuit(Canvas cv, Random r, int[] pal) {
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG); line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(8f); line.setColor(pal[2]);
+        Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG); dot.setColor(pal[3]);
+        for (int i = 0; i < 16; i++) {
+            float x = 120 + r.nextInt(784), y = 120 + r.nextInt(784), x2 = x + (r.nextBoolean() ? 180 : -180), y2 = y + (r.nextBoolean() ? 180 : -180);
+            cv.drawLine(x, y, x2, y, line); cv.drawLine(x2, y, x2, y2, line); cv.drawCircle(x, y, 16, dot); cv.drawCircle(x2, y2, 16, dot);
+        }
+    }
+    private static void drawVelvetAura(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int i = 0; i < 6; i++) {
+            float cx = 240 + r.nextInt(540), cy = 240 + r.nextInt(540), rad = 220 + r.nextInt(260);
+            int c = (i % 2 == 0) ? pal[2] : pal[3];
+            p.setShader(new RadialGradient(cx, cy, rad, Color.argb(130, Color.red(c), Color.green(c), Color.blue(c)), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            cv.drawCircle(cx, cy, rad, p);
+        }
+    }
+    private static void drawLiquidWaves(Canvas cv, Random r, int[] pal) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         for (int layer = 0; layer < 5; layer++) {
-            Path w = new Path();
-            float baseY = 240 + layer * 155;
-            w.moveTo(0, 1024); w.lineTo(0, baseY);
-            for (int x = 0; x <= 1024; x += 128) {
-                float yOff = (float) (Math.sin((x + layer * 140) * 0.012) * 85 + (r.nextFloat() - 0.5f) * 40);
-                w.lineTo(x, baseY + yOff);
-            }
+            Path w = new Path(); float baseY = 230 + layer * 155; w.moveTo(0, 1024); w.lineTo(0, baseY);
+            for (int x = 0; x <= 1024; x += 128) w.lineTo(x, baseY + (float) (Math.sin((x + layer * 130) * 0.012) * 85));
             w.lineTo(1024, 1024); w.close();
-            int c = (layer % 2 == 0) ? pal[2] : pal[3];
-            p.setColor(Color.argb(65 + layer * 32, Color.red(c), Color.green(c), Color.blue(c)));
-            cv.drawPath(w, p);
-        }
-        Paint prism = new Paint(Paint.ANTI_ALIAS_FLAG);
-        prism.setStyle(Paint.Style.STROKE); prism.setStrokeWidth(16f); prism.setColor(0xFFFFFFFF);
-        Path tri = new Path(); tri.moveTo(512, 220); tri.lineTo(790, 720); tri.lineTo(234, 720); tri.close();
-        cv.drawPath(tri, prism);
-    }
-
-    private static void drawLuxuryMonogramPost(Canvas cv, Random r, int[] pal, String monogram, String caption) {
-        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ring.setStyle(Paint.Style.STROKE); ring.setStrokeWidth(18f);
-        ring.setShader(new LinearGradient(160, 160, 864, 864, pal[2], pal[3], Shader.TileMode.CLAMP));
-        cv.drawCircle(512, 460, 310, ring);
-        Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
-        glass.setColor(Color.argb(150, 12, 18, 32));
-        cv.drawCircle(512, 460, 290, glass);
-
-        String ch = (monogram != null && !monogram.trim().isEmpty()) ? monogram.trim().substring(0, 1).toUpperCase() : "X";
-        Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
-        txt.setColor(0xFFFFF7ED); txt.setTextSize(310f);
-        txt.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD)); txt.setTextAlign(Paint.Align.CENTER);
-        cv.drawText(ch, 512, 565, txt);
-
-        if (caption != null && !caption.trim().isEmpty()) {
-            txt.setTextSize(46f); txt.setTypeface(Typeface.DEFAULT_BOLD); txt.setColor(pal[2]);
-            String cap = caption.trim().length() > 28 ? caption.trim().substring(0, 28) + "..." : caption.trim();
-            cv.drawText(cap, 512, 875, txt);
+            int c = (layer % 2 == 0) ? pal[2] : pal[3]; p.setColor(Color.argb(65 + layer * 32, Color.red(c), Color.green(c), Color.blue(c))); cv.drawPath(w, p);
         }
     }
-
-    private static void drawAnimeMusePortrait(Canvas cv, Random r, int[] pal) {
-        int[] skins = {0xFFFFE5D9, 0xFFFCDAC7, 0xFFF4C8B4, 0xFFE6B59C};
-        int skin = skins[r.nextInt(skins.length)];
-        int[][] hairs = {{0xFF14111A, 0xFF3E3266}, {0xFF2B1410, 0xFF8C4636}, {0xFF261224, 0xFFA83E72}, {0xFF102038, 0xFF3B82F6}};
-        int[] hc = hairs[r.nextInt(hairs.length)];
-        int eyeCol = pal[2];
-
-        Paint hp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        hp.setShader(new LinearGradient(250, 120, 770, 980, hc[0], hc[1], Shader.TileMode.CLAMP));
-        Path back = new Path();
-        back.moveTo(220, 390); back.cubicTo(195, 165, 360, 105, 512, 110);
-        back.cubicTo(664, 105, 829, 165, 804, 390); back.cubicTo(835, 650, 860, 880, 810, 1024);
-        back.lineTo(214, 1024); back.cubicTo(164, 880, 189, 650, 220, 390); back.close();
-        cv.drawPath(back, hp);
-
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF18181B);
-        Path body = new Path();
-        body.moveTo(240, 1024); body.cubicTo(260, 790, 370, 740, 512, 740);
-        body.cubicTo(654, 740, 764, 790, 784, 1024); body.close();
-        cv.drawPath(body, p);
-
-        p.setColor(skin);
-        cv.drawRect(458, 650, 566, 790, p);
-        Path face = new Path();
-        face.moveTo(342, 425); face.cubicTo(342, 260, 415, 220, 512, 220);
-        face.cubicTo(609, 220, 682, 260, 682, 425); face.cubicTo(678, 550, 622, 642, 512, 694);
-        face.cubicTo(402, 642, 346, 550, 342, 425); face.close();
-        cv.drawPath(face, p);
-
-        drawAnimeEye(cv, 426, 474, false, eyeCol, hc[0]);
-        drawAnimeEye(cv, 598, 474, true, eyeCol, hc[0]);
-
+    private static void drawHeadlineCard(Canvas cv, Random r, int[] pal, String mono, String cap) {
+        drawHolographicGlass(cv, r, pal, mono);
+        if (cap != null && !cap.trim().isEmpty()) {
+            Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG); txt.setColor(pal[2]); txt.setTextSize(46f); txt.setTypeface(Typeface.DEFAULT_BOLD); txt.setTextAlign(Paint.Align.CENTER);
+            String c = cap.trim().length() > 30 ? cap.trim().substring(0, 30) + "..." : cap.trim(); cv.drawText(c, 512, 910, txt);
+        }
+    }
+    private static void drawAnimeMuse(Canvas cv, Random r, int[] pal) {
+        int[] skins = {0xFFFFE5D9, 0xFFFCDAC7, 0xFFF4C8B4, 0xFFE6B59C}; int skin = skins[r.nextInt(skins.length)];
+        int[][] hairs = {{0xFF14111A, 0xFF3E3266}, {0xFF2B1410, 0xFF8C4636}, {0xFF261224, 0xFFA83E72}, {0xFF102038, 0xFF3B82F6}}; int[] hc = hairs[r.nextInt(hairs.length)];
+        Paint hp = new Paint(Paint.ANTI_ALIAS_FLAG); hp.setShader(new LinearGradient(250, 120, 770, 980, hc[0], hc[1], Shader.TileMode.CLAMP));
+        Path back = new Path(); back.moveTo(220, 390); back.cubicTo(195, 165, 360, 105, 512, 110); back.cubicTo(664, 105, 829, 165, 804, 390);
+        back.cubicTo(835, 650, 860, 880, 810, 1024); back.lineTo(214, 1024); back.cubicTo(164, 880, 189, 650, 220, 390); back.close(); cv.drawPath(back, hp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(0xFF18181B);
+        Path body = new Path(); body.moveTo(240, 1024); body.cubicTo(260, 790, 370, 740, 512, 740); body.cubicTo(654, 740, 764, 790, 784, 1024); body.close(); cv.drawPath(body, p);
+        p.setColor(skin); cv.drawRect(458, 650, 566, 790, p);
+        Path face = new Path(); face.moveTo(342, 425); face.cubicTo(342, 260, 415, 220, 512, 220); face.cubicTo(609, 220, 682, 260, 682, 425);
+        face.cubicTo(678, 550, 622, 642, 512, 694); face.cubicTo(402, 642, 346, 550, 342, 425); face.close(); cv.drawPath(face, p);
+        drawAnimeEye(cv, 426, 474, false, pal[2], hc[0]); drawAnimeEye(cv, 598, 474, true, pal[2], hc[0]);
         Paint lip = new Paint(Paint.ANTI_ALIAS_FLAG); lip.setColor(0xFFD65C72);
-        Path lp = new Path(); lp.moveTo(478, 598); lp.quadTo(512, 584, 546, 598); lp.quadTo(512, 616, 478, 598);
-        cv.drawPath(lp, lip);
-
-        Path bangs = new Path();
-        bangs.moveTo(312, 415); bangs.cubicTo(320, 195, 420, 140, 512, 145);
-        bangs.cubicTo(604, 140, 704, 195, 712, 415); bangs.lineTo(665, 455);
-        bangs.quadTo(620, 330, 565, 425); bangs.quadTo(525, 330, 475, 425);
-        bangs.quadTo(415, 330, 355, 455); bangs.close();
-        cv.drawPath(bangs, hp);
+        Path lp = new Path(); lp.moveTo(478, 598); lp.quadTo(512, 584, 546, 598); lp.quadTo(512, 616, 478, 598); cv.drawPath(lp, lip);
+        Path bangs = new Path(); bangs.moveTo(312, 415); bangs.cubicTo(320, 195, 420, 140, 512, 145); bangs.cubicTo(604, 140, 704, 195, 712, 415);
+        bangs.lineTo(665, 455); bangs.quadTo(620, 330, 565, 425); bangs.quadTo(525, 330, 475, 425); bangs.quadTo(415, 330, 355, 455); bangs.close(); cv.drawPath(bangs, hp);
     }
-
-    private static void drawCyberHoodieVisor(Canvas cv, Random r, int[] pal) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(180, 160, 840, 1024, 0xFF111827, 0xFF030712, Shader.TileMode.CLAMP));
-        Path hood = new Path();
-        hood.moveTo(150, 1024); hood.cubicTo(175, 740, 260, 660, 315, 620);
-        hood.cubicTo(255, 450, 290, 180, 512, 165);
-        hood.cubicTo(734, 180, 769, 450, 709, 620);
-        hood.cubicTo(764, 660, 849, 740, 874, 1024); hood.close();
-        cv.drawPath(hood, p);
-        p.setShader(null);
-        Paint neon = new Paint(Paint.ANTI_ALIAS_FLAG);
-        neon.setStyle(Paint.Style.STROKE); neon.setStrokeWidth(10f); neon.setColor(pal[2]);
-        Path trim = new Path();
-        trim.moveTo(340, 620); trim.cubicTo(290, 440, 330, 220, 512, 210);
-        trim.cubicTo(694, 220, 734, 440, 684, 620);
-        cv.drawPath(trim, neon);
+    private static void drawStreetwearVisor(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setShader(new LinearGradient(180, 160, 840, 1024, 0xFF111827, 0xFF030712, Shader.TileMode.CLAMP));
+        Path hood = new Path(); hood.moveTo(150, 1024); hood.cubicTo(175, 740, 260, 660, 315, 620); hood.cubicTo(255, 450, 290, 180, 512, 165);
+        hood.cubicTo(734, 180, 769, 450, 709, 620); hood.cubicTo(764, 660, 849, 740, 874, 1024); hood.close(); cv.drawPath(hood, p); p.setShader(null);
+        Paint neon = new Paint(Paint.ANTI_ALIAS_FLAG); neon.setStyle(Paint.Style.STROKE); neon.setStrokeWidth(10f); neon.setColor(pal[2]);
+        Path trim = new Path(); trim.moveTo(340, 620); trim.cubicTo(290, 440, 330, 220, 512, 210); trim.cubicTo(694, 220, 734, 440, 684, 620); cv.drawPath(trim, neon);
         p.setColor(0xFF1F1B2E); cv.drawOval(new RectF(365, 290, 659, 640), p);
-        p.setColor(0xFFE8C4B0);
-        Path jaw = new Path();
-        jaw.moveTo(380, 480); jaw.lineTo(644, 480); jaw.cubicTo(632, 590, 575, 645, 512, 665);
-        jaw.cubicTo(449, 645, 392, 590, 380, 480); jaw.close();
-        cv.drawPath(jaw, p);
-        Paint visor = new Paint(Paint.ANTI_ALIAS_FLAG);
-        visor.setShader(new LinearGradient(330, 410, 694, 495, new int[]{pal[2], pal[3], pal[2]}, null, Shader.TileMode.CLAMP));
+        p.setColor(0xFFE8C4B0); Path jaw = new Path(); jaw.moveTo(380, 480); jaw.lineTo(644, 480); jaw.cubicTo(632, 590, 575, 645, 512, 665); jaw.cubicTo(449, 645, 392, 590, 380, 480); jaw.close(); cv.drawPath(jaw, p);
+        Paint visor = new Paint(Paint.ANTI_ALIAS_FLAG); visor.setShader(new LinearGradient(330, 410, 694, 495, new int[]{pal[2], pal[3], pal[2]}, null, Shader.TileMode.CLAMP));
         cv.drawRoundRect(new RectF(330, 412, 694, 498), 38, 38, visor);
     }
-
-    private static void drawSunsetEditorialSilhouette(Canvas cv, Random r, int[] pal) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(512, 120, 512, 740, pal[3], pal[2], Shader.TileMode.CLAMP));
-        cv.drawCircle(512, 430, 310, p);
-        p.setShader(null);
-        p.setColor(pal[0]);
-        for (int y = 520; y <= 700; y += 34) cv.drawRect(180, y, 844, y + 10, p);
-        p.setColor(0xFF0A0912);
-        Path sil = new Path();
-        sil.moveTo(220, 1024); sil.cubicTo(250, 770, 360, 730, 430, 695); sil.lineTo(435, 615);
-        sil.cubicTo(540, 625, 595, 590, 608, 555); sil.lineTo(628, 510); sil.lineTo(605, 465);
-        sil.cubicTo(615, 380, 575, 270, 470, 260); sil.cubicTo(320, 250, 220, 390, 175, 620);
-        sil.cubicTo(240, 590, 295, 600, 325, 665); sil.cubicTo(260, 720, 210, 850, 220, 1024); sil.close();
-        cv.drawPath(sil, p);
+    private static void drawSunsetSilhouette(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setShader(new LinearGradient(512, 120, 512, 740, pal[3], pal[2], Shader.TileMode.CLAMP));
+        cv.drawCircle(512, 430, 310, p); p.setShader(null);
+        p.setColor(pal[0]); for (int y = 520; y <= 700; y += 34) cv.drawRect(180, y, 844, y + 10, p);
+        p.setColor(0xFF0A0912); Path sil = new Path(); sil.moveTo(220, 1024); sil.cubicTo(250, 770, 360, 730, 430, 695); sil.lineTo(435, 615);
+        sil.cubicTo(540, 625, 595, 590, 608, 555); sil.lineTo(628, 510); sil.lineTo(605, 465); sil.cubicTo(615, 380, 575, 270, 470, 260);
+        sil.cubicTo(320, 250, 220, 390, 175, 620); sil.cubicTo(240, 590, 295, 600, 325, 665); sil.cubicTo(260, 720, 210, 850, 220, 1024); sil.close(); cv.drawPath(sil, p);
     }
-
-    private static void drawDarkLuxuryMaskedCrown(Canvas cv, Random r, int[] pal) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF0F1016);
-        Path suit = new Path(); suit.moveTo(150, 1024); suit.cubicTo(190, 760, 340, 710, 512, 710);
-        suit.cubicTo(684, 710, 834, 760, 874, 1024); suit.close(); cv.drawPath(suit, p);
-        Paint gold = new Paint(Paint.ANTI_ALIAS_FLAG);
-        gold.setStyle(Paint.Style.STROKE); gold.setStrokeWidth(9f); gold.setColor(0xFFFFD700);
+    private static void drawLuxuryMaskedCrown(Canvas cv, Random r, int[] pal) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(0xFF0F1016);
+        Path suit = new Path(); suit.moveTo(150, 1024); suit.cubicTo(190, 760, 340, 710, 512, 710); suit.cubicTo(684, 710, 834, 760, 874, 1024); suit.close(); cv.drawPath(suit, p);
+        Paint gold = new Paint(Paint.ANTI_ALIAS_FLAG); gold.setStyle(Paint.Style.STROKE); gold.setStrokeWidth(9f); gold.setColor(0xFFFFD700);
         cv.drawLine(390, 730, 512, 950, gold); cv.drawLine(634, 730, 512, 950, gold);
         p.setColor(0xFF141418); cv.drawOval(new RectF(352, 270, 672, 675), p);
         gold.setStrokeWidth(6f); cv.drawOval(new RectF(352, 270, 672, 675), gold);
-        p.setColor(pal[2]);
-        Path eL = new Path(); eL.moveTo(395, 455); eL.quadTo(445, 430, 488, 468); eL.quadTo(440, 482, 395, 455); cv.drawPath(eL, p);
+        p.setColor(pal[2]); Path eL = new Path(); eL.moveTo(395, 455); eL.quadTo(445, 430, 488, 468); eL.quadTo(440, 482, 395, 455); cv.drawPath(eL, p);
         Path eR = new Path(); eR.moveTo(629, 455); eR.quadTo(579, 430, 536, 468); eR.quadTo(584, 482, 629, 455); cv.drawPath(eR, p);
-        p.setColor(0xFFFFD700);
-        Path crown = new Path(); crown.moveTo(360, 240); crown.lineTo(390, 125); crown.lineTo(455, 195);
-        crown.lineTo(512, 105); crown.lineTo(569, 195); crown.lineTo(634, 125); crown.lineTo(664, 240); crown.close();
-        cv.drawPath(crown, p);
+        p.setColor(0xFFFFD700); Path crown = new Path(); crown.moveTo(360, 240); crown.lineTo(390, 125); crown.lineTo(455, 195);
+        crown.lineTo(512, 105); crown.lineTo(569, 195); crown.lineTo(634, 125); crown.lineTo(664, 240); crown.close(); cv.drawPath(crown, p);
     }
-
-    private static void drawUrbanKitsuneNeko(Canvas cv, Random r, int[] pal) {
-        Paint earP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        earP.setColor(0xFF1F1638);
+    private static void drawUrbanKitsune(Canvas cv, Random r, int[] pal) {
+        Paint earP = new Paint(Paint.ANTI_ALIAS_FLAG); earP.setColor(0xFF1F1638);
         Path lEar = new Path(); lEar.moveTo(310, 310); lEar.lineTo(255, 105); lEar.lineTo(440, 220); lEar.close(); cv.drawPath(lEar, earP);
         Path rEar = new Path(); rEar.moveTo(714, 310); rEar.lineTo(769, 105); rEar.lineTo(584, 220); rEar.close(); cv.drawPath(rEar, earP);
-        earP.setColor(pal[3]);
-        Path lIn = new Path(); lIn.moveTo(322, 282); lIn.lineTo(286, 150); lIn.lineTo(410, 224); lIn.close(); cv.drawPath(lIn, earP);
+        earP.setColor(pal[3]); Path lIn = new Path(); lIn.moveTo(322, 282); lIn.lineTo(286, 150); lIn.lineTo(410, 224); lIn.close(); cv.drawPath(lIn, earP);
         Path rIn = new Path(); rIn.moveTo(702, 282); rIn.lineTo(738, 150); rIn.lineTo(614, 224); rIn.close(); cv.drawPath(rIn, earP);
-        drawAnimeMusePortrait(cv, r, pal);
+        drawAnimeMuse(cv, r, pal);
     }
-
     private static void drawAnimeEye(Canvas cv, float cx, float cy, boolean isRight, int irisCol, int lashCol) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFFFAFAFC); cv.drawOval(new RectF(cx - 46, cy - 28, cx + 46, cy + 28), p);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(0xFFFAFAFC); cv.drawOval(new RectF(cx - 46, cy - 28, cx + 46, cy + 28), p);
         int darkIris = Color.rgb(Color.red(irisCol) / 3, Color.green(irisCol) / 3, Color.blue(irisCol) / 3);
         p.setShader(new LinearGradient(cx, cy - 26, cx, cy + 26, darkIris, irisCol, Shader.TileMode.CLAMP));
         cv.drawOval(new RectF(cx - 26, cy - 26, cx + 26, cy + 26), p); p.setShader(null);
         p.setColor(0xFF0F101A); cv.drawCircle(cx, cy + 2, 11.5f, p);
         p.setColor(0xFFFFFFFF); cv.drawCircle(cx - 10, cy - 10, 7.5f, p); cv.drawCircle(cx + 9, cy + 9, 3.8f, p);
-        Paint lash = new Paint(Paint.ANTI_ALIAS_FLAG);
-        lash.setStyle(Paint.Style.STROKE); lash.setStrokeCap(Paint.Cap.ROUND);
-        lash.setStrokeWidth(9.5f); lash.setColor(lashCol);
+        Paint lash = new Paint(Paint.ANTI_ALIAS_FLAG); lash.setStyle(Paint.Style.STROKE); lash.setStrokeCap(Paint.Cap.ROUND); lash.setStrokeWidth(9.5f); lash.setColor(lashCol);
         Path lp = new Path();
         if (!isRight) { lp.moveTo(cx - 52, cy - 4); lp.quadTo(cx, cy - 38, cx + 46, cy - 6); }
         else { lp.moveTo(cx - 46, cy - 6); lp.quadTo(cx, cy - 38, cx + 52, cy - 4); }
         cv.drawPath(lp, lash);
     }
-
     public static File saveAvatarToDownloads(Context c, Bitmap bmp, String tagName) throws Exception {
         File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Anti_V2_Avatars");
         if (!dir.exists()) dir.mkdirs();
         String safe = (tagName == null || tagName.trim().isEmpty()) ? ("asset_" + System.currentTimeMillis()) : tagName.replaceAll("[^a-zA-Z0-9_-]", "");
         File out = new File(dir, "AntiV2_" + safe + "_" + (System.currentTimeMillis() % 10000) + ".jpg");
-        int q = 93;
-        byte[] bytes = null;
+        int q = 93; byte[] bytes = null;
         for (int tries = 0; tries < 5; tries++) {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.JPEG, q, baos);
-            bytes = baos.toByteArray();
-            if (bytes.length > 265000 && q > 72) q -= 6;
-            else if (bytes.length < 130000 && q < 98) q += 4;
-            else break;
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, q, baos); bytes = baos.toByteArray();
+            if (bytes.length > 265000 && q > 72) q -= 6; else if (bytes.length < 130000 && q < 98) q += 4; else break;
         }
-        FileOutputStream fos = new FileOutputStream(out);
-        fos.write(bytes); fos.flush(); fos.close();
+        FileOutputStream fos = new FileOutputStream(out); fos.write(bytes); fos.flush(); fos.close();
         MediaScannerConnection.scanFile(c, new String[]{out.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
         return out;
-    }
-
-    private static final java.util.concurrent.atomic.AtomicLong SEED_COUNTER = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
-
-    public static long nextGuaranteedUniqueSeed() {
-        return Math.abs((SEED_COUNTER.incrementAndGet() * 0x9E3779B97F4A7C15L) ^ System.nanoTime()) + 1L;
-    }
-
-    public static Bitmap generateStudioMedia(long seed, int tpl, int sceneOrMode, String label) {
-        boolean postMode = (tpl >= 6);
-        return generateMatureAnimeAvatar(seed, tpl, sceneOrMode, label, postMode, postMode ? label : "");
-    }
-
-    public static String bitmapToBase64Jpeg(Bitmap bmp) {
-        if (bmp == null) return "";
-        try {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos);
-            return android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP);
-        } catch (Throwable e) {
-            return "";
-        }
     }
 }
 ANTIV2_EOF_ANIME_AVATAR
@@ -2803,6 +2742,31 @@ public class IcuRoomDialog {
             }).start();
         });
         lay.addView(bIpTest);
+        Button bTube = mkBtn(ctx, "💡 Cycle Tube-Light Style (Neon / Emerald / Choco / OFF)", R.drawable.bg_btn_purple, Color.WHITE, tf);
+        bTube.setOnClickListener(v -> {
+            int nxt = (ConfigStore.getLightingMode(ctx) + 1) % 5;
+            ConfigStore.setLightingMode(ctx, nxt);
+            ConfigStore.setDjLightingEnabled(ctx, nxt != 4);
+            Toast.makeText(ctx, "💡 Tube-Light Mode: " + (nxt == 4 ? "OFF" : ("Style #" + (nxt + 1))), Toast.LENGTH_SHORT).show();
+            if (onRefreshApp != null) onRefreshApp.run();
+        });
+        lay.addView(bTube);
+
+        Button bCrashLog = mkBtn(ctx, "📜 View Crash Log (ক্র্যাশ ডিবাগ রিপোর্ট)", R.drawable.bg_btn_surface, Color.WHITE, tf);
+        bCrashLog.setOnClickListener(v -> {
+            try {
+                java.io.File lf = new java.io.File(ProfileDatabase.getDbRoot(ctx), "icu_crash_log.txt");
+                if (!lf.exists()) { tvLabOut.setText("✅ কোনো ক্র্যাশ লগ পাওয়া যায়নি (Clean!)"); return; }
+                java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(lf), "UTF-8"));
+                StringBuilder sb = new StringBuilder(); String l;
+                while ((l = br.readLine()) != null) sb.append(l).append("\n");
+                br.close();
+                String out = sb.toString();
+                tvLabOut.setText(out.length() > 1400 ? out.substring(out.length() - 1400) : out);
+            } catch (Exception e) { tvLabOut.setText("Err: " + e.getMessage()); }
+        });
+        lay.addView(bCrashLog);
+
 
         // 4. Direct Raw Config JSON Editor (Edit ANY hidden setting directly!)
         TextView tCfg = new TextView(ctx);
@@ -3384,50 +3348,70 @@ public class ThemeMorphEngine {
         }
     }
 
+    // CONTINUOUS NEON TUBE-LIGHT RIM (Zero dotted bulbs, 90% less GPU/battery load, auto-pauses when unfocused!)
     public static class DynamicRimLightsView extends View {
-        private final Paint bulbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint corePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Matrix rotMatrix = new Matrix();
         private SweepGradient sweepShader = null;
-        private int lastW = 0, lastH = 0;
+        private int lastW = 0, lastH = 0, lastMode = -1;
         private final float density;
         private float phase = 0f;
         private final Handler tickHandler = new Handler(Looper.getMainLooper());
         private boolean ticking = false;
-        private final int[] djPalette = new int[]{
-            Color.parseColor("#FF0055"), Color.parseColor("#00F5D4"), Color.parseColor("#FFD700"),
-            Color.parseColor("#A855F7"), Color.parseColor("#38BDF8"), Color.parseColor("#22C55E"),
-            Color.parseColor("#FF0055")
+        private boolean hasFocus = true;
+
+        private final int[] palCyber = new int[]{
+            Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"), Color.parseColor("#A855F7"),
+            Color.parseColor("#FF007F"), Color.parseColor("#FFD700"), Color.parseColor("#00F5D4")
+        };
+        private final int[] palChoco = new int[]{
+            Color.parseColor("#F6C95E"), Color.parseColor("#FF8A3D"), Color.parseColor("#F472B6"),
+            Color.parseColor("#FDE68A"), Color.parseColor("#F6C95E")
+        };
+        private final int[] palEmerald = new int[]{
+            Color.parseColor("#00FF9D"), Color.parseColor("#00F5D4"), Color.parseColor("#38BDF8"),
+            Color.parseColor("#10B981"), Color.parseColor("#00FF9D")
         };
 
         private final Runnable ticker = new Runnable() {
             @Override public void run() {
                 if (!ticking || !isAttachedToWindow()) return;
-                if (!IS_USER_SCROLLING) {
+                if (hasFocus && getVisibility() == VISIBLE && !IS_USER_SCROLLING) {
                     int spdEq = ConfigStore.getLightSpeedEq(getContext());
-                    float spd = Math.max(0.18f, (spdEq + 70f) / 110f);
-                    phase += 0.06f * spd;
-                    if (phase > 10000f) phase = 0f;
+                    float spd = Math.max(0.20f, (spdEq + 70f) / 130f);
+                    phase = (phase + 3.2f * spd) % 360f;
                     invalidate();
                 }
-                tickHandler.postDelayed(this, 60L);
+                tickHandler.postDelayed(this, hasFocus ? 64L : 400L);
             }
         };
 
         public DynamicRimLightsView(Context c) {
             super(c);
             this.density = c.getResources().getDisplayMetrics().density;
-            rimPaint.setStyle(Paint.Style.STROKE);
-            rimPaint.setStrokeWidth(3.2f * density);
-            setClickable(false); setFocusable(false);
+            glowPaint.setStyle(Paint.Style.STROKE);
+            corePaint.setStyle(Paint.Style.STROKE);
+            setClickable(false);
+            setFocusable(false);
+        }
+
+        @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            hasFocus = hasWindowFocus;
         }
 
         @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow(); ticking = true; tickHandler.removeCallbacks(ticker); tickHandler.post(ticker);
+            super.onAttachedToWindow();
+            ticking = true; hasFocus = true;
+            tickHandler.removeCallbacks(ticker);
+            tickHandler.post(ticker);
         }
+
         @Override protected void onDetachedFromWindow() {
-            ticking = false; tickHandler.removeCallbacks(ticker); super.onDetachedFromWindow();
+            ticking = false;
+            tickHandler.removeCallbacks(ticker);
+            super.onDetachedFromWindow();
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -3436,42 +3420,29 @@ public class ThemeMorphEngine {
             float intensity = ConfigStore.getLightingIntensityPct(getContext()) / 100f;
             if (w <= 0 || h <= 0 || mode == 4 || intensity <= 0.02f) return;
 
-            if (sweepShader == null || w != lastW || h != lastH) {
-                lastW = w; lastH = h;
-                sweepShader = new SweepGradient(w / 2f, h / 2f, djPalette, null);
-                rimPaint.setShader(sweepShader);
+            int[] pal = (mode == 3) ? palChoco : ((mode == 2) ? palEmerald : palCyber);
+            if (sweepShader == null || w != lastW || h != lastH || mode != lastMode) {
+                lastW = w; lastH = h; lastMode = mode;
+                sweepShader = new SweepGradient(w / 2f, h / 2f, pal, null);
+                glowPaint.setShader(sweepShader);
+                corePaint.setShader(sweepShader);
             }
-            rotMatrix.setRotate((phase * 85f) % 360f, w / 2f, h / 2f);
+
+            float tubeDp = ConfigStore.getTubeWidthDp(getContext());
+            float pulse = (mode == 3) ? (0.65f + 0.35f * (float) Math.sin(Math.toRadians(phase * 2.0))) : 1.0f;
+            rotMatrix.setRotate(phase, w / 2f, h / 2f);
             sweepShader.setLocalMatrix(rotMatrix);
-            rimPaint.setAlpha(Math.round(205f * intensity));
 
-            float pad = 4.0f * density;
-            canvas.drawRoundRect(pad, pad, w - pad, h - pad, 16f * density, 16f * density, rimPaint);
+            float pad = (tubeDp + 1.5f) * density;
+            float rad = 16f * density;
 
-            float spacing = 26f * density;
-            int idx = 0;
-            for (float x = pad + 9f * density; x <= w - pad - 9f * density; x += spacing) {
-                drawBulb(canvas, x, pad, idx++, mode, intensity);
-                drawBulb(canvas, x, h - pad, idx++, mode, intensity);
-            }
-            for (float y = pad + spacing; y <= h - pad - spacing; y += spacing) {
-                drawBulb(canvas, pad, y, idx++, mode, intensity);
-                drawBulb(canvas, w - pad, y, idx++, mode, intensity);
-            }
-        }
+            glowPaint.setStrokeWidth((tubeDp * 2.5f) * density);
+            glowPaint.setAlpha(Math.round(82f * intensity * pulse));
+            canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, glowPaint);
 
-        private void drawBulb(Canvas canvas, float cx, float cy, int index, int mode, float intensity) {
-            int col = djPalette[(index + Math.round(phase * 5f)) % (djPalette.length - 1)];
-            float bright;
-            if (mode == 0) bright = (Math.sin(phase * 6.5 + index * 0.9) > 0) ? 1.0f : 0.14f;
-            else if (mode == 1) { int wv = (index + Math.round(phase * 10f)) % 5; bright = (wv == 0) ? 1.0f : ((wv == 1) ? 0.55f : 0.12f); }
-            else if (mode == 2) bright = (((index + Math.round(phase * 4f)) % 2) == 0) ? 1.0f : 0.18f;
-            else { col = (index % 2 == 0) ? Color.parseColor("#F6C95E") : Color.parseColor("#FF8A3D"); bright = 0.30f + 0.70f * (0.5f + 0.5f * (float) Math.sin(phase * 3.0 + index * 0.45)); }
-            int alpha = Math.round(255f * bright * intensity);
-            haloPaint.setColor(col); haloPaint.setAlpha(Math.round(alpha * 0.45f));
-            canvas.drawCircle(cx, cy, (3.6f + 4.4f * bright) * density, haloPaint);
-            bulbPaint.setColor(bright > 0.78f ? Color.WHITE : col); bulbPaint.setAlpha(alpha);
-            canvas.drawCircle(cx, cy, (1.7f + 2.0f * bright) * density, bulbPaint);
+            corePaint.setStrokeWidth(tubeDp * density);
+            corePaint.setAlpha(Math.round(235f * intensity * pulse));
+            canvas.drawRoundRect(pad, pad, w - pad, h - pad, rad, rad, corePaint);
         }
     }
 
@@ -4258,6 +4229,8 @@ public class EqualizerStudioDialog {
         LinearLayout slBox = mkSectionBox(ctx, th, d, "🎚️ লাইভ ইকুয়ালাইজার (-50 থেকে +150)", tf);
         addSlider(ctx, slBox, tf, th, "⚡ লাইট স্পিড ও ফ্ল্যাশ", -50, 150, ConfigStore.getLightSpeedEq(ctx), "",
             val -> ConfigStore.setLightSpeedEq(ctx, val));
+        addSlider(ctx, slBox, tf, th, "💡 টিউবলাইট মোটা/চিকন (dp)", 2, 8, ConfigStore.getTubeWidthDp(ctx), "dp",
+            val -> ConfigStore.setTubeWidthDp(ctx, val));
         addSlider(ctx, slBox, tf, th, "✨ লাইট ব্রাইটনেস ইনটেনসিটি", -50, 150, ConfigStore.getLightIntEq(ctx), "",
             val -> ConfigStore.setLightIntEq(ctx, val));
         addSlider(ctx, slBox, tf, th, "🔍 ব্রাউজার ডিফল্ট জুম", -50, 150, ConfigStore.getZoomEq(ctx), "",
@@ -6972,7 +6945,7 @@ public class MainActivity extends AppCompatActivity {
     private final java.util.Map<String, Long> bgLastCheckedMap = new java.util.concurrent.ConcurrentHashMap<>();
     private final Runnable bgUsernameMonitor = new Runnable() {
         @Override public void run() {
-            if (!bgCheckBusy && profiles != null && profiles.length() > 0) {
+            if (!bgCheckBusy && ConfigStore.isAutoUserCheckEnabled(MainActivity.this) && profiles != null && profiles.length() > 0 && (rvProfiles == null || rvProfiles.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)) {
                 final int len = profiles.length();
                 JSONObject picked = null;
                 long now = System.currentTimeMillis();
@@ -7016,7 +6989,7 @@ public class MainActivity extends AppCompatActivity {
                     }).start();
                 }
             }
-            handler.postDelayed(this, 3000L);
+            handler.postDelayed(this, 180000L);
         }
     };
 
@@ -7217,7 +7190,7 @@ public class MainActivity extends AppCompatActivity {
         handler.removeCallbacks(liveRuntimeTicker);
         handler.postDelayed(liveRuntimeTicker, 1000L);
         handler.removeCallbacks(bgUsernameMonitor);
-        handler.postDelayed(bgUsernameMonitor, 3000L);
+        if (ConfigStore.isAutoUserCheckEnabled(this)) handler.postDelayed(bgUsernameMonitor, 60000L);
 
         reloadData();
         if (profiles.length() == 0) {
@@ -7268,7 +7241,6 @@ public class MainActivity extends AppCompatActivity {
     private void askNonIntrusivePermissions() {
         if (Build.VERSION.SDK_INT >= 23) {
             List<String> req = new ArrayList<>();
-            req.add("android.permission.RECORD_AUDIO");
             if (Build.VERSION.SDK_INT >= 33) {
                 req.add("android.permission.POST_NOTIFICATIONS");
                 req.add("android.permission.READ_MEDIA_IMAGES");
@@ -7540,7 +7512,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, dp(35), 0.85f); llp.setMargins(0, 0, dp(3), dp(6)); bLang.setLayoutParams(llp);
 
         final Button bSty = new Button(this);
-        bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); bSty.setTextColor(Color.WHITE); bSty.setAllCaps(false); bSty.setTextSize(9.5f);
+        bSty.setText("🎭 " + (styleIdx[0] + 1) + "/18"); bSty.setTextColor(Color.WHITE); bSty.setAllCaps(false); bSty.setTextSize(9.5f);
         bSty.setBackgroundResource(R.drawable.bg_btn_purple);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(35), 0.95f); slp.setMargins(0, 0, dp(3), dp(6)); bSty.setLayoutParams(slp);
 
@@ -7609,11 +7581,11 @@ public class MainActivity extends AppCompatActivity {
                 rebuildArt.run();
             }).show());
 
-        bSty.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🎭 8 Visual Art & Post Styles")
+        bSty.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🎭 18 Pro Templates (18M+ Variations)")
             .setItems(AnimeAvatarGenerator.STYLE_NAMES, (d2, which) -> {
                 styleIdx[0] = which;
                 ConfigStore.setAvatarStyleIdx(this, which);
-                bSty.setText("🎭 " + (which + 1) + "/8");
+                bSty.setText("🎭 " + (which + 1) + "/18");
                 rebuildArt.run();
             }).show());
 
@@ -7634,7 +7606,7 @@ public class MainActivity extends AppCompatActivity {
         bRoll.setOnClickListener(v -> {
             HapticEngine.play(this, v, HapticEngine.PATTERN_TAP);
             avSeed[0] = Math.abs(r.nextLong()) + 1L;
-            if (!lockChar[0]) { styleIdx[0] = (int) (avSeed[0] % AnimeAvatarGenerator.STYLE_NAMES.length); bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); }
+            if (!lockChar[0]) { styleIdx[0] = (int) (avSeed[0] % AnimeAvatarGenerator.STYLE_NAMES.length); bSty.setText("🎭 " + (styleIdx[0] + 1) + "/18"); }
             if (!lockScene[0]) { sceneIdx[0] = (int) ((avSeed[0] / 7L) % AnimeAvatarGenerator.SCENE_NAMES.length); bScn.setText("🌆 " + (sceneIdx[0] + 1) + "/5"); }
             if (!lockPersona[0]) {
                 curFp[0] = FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0]);
@@ -8323,16 +8295,35 @@ public class MainActivity extends AppCompatActivity {
         List<NeonCardDialogHelper.CardOption> cards = new ArrayList<>();
         for (int i = 0; i < trash.length(); i++) {
             final int idx = i; final JSONObject item = trash.optJSONObject(i);
-            cards.add(new NeonCardDialogHelper.CardOption("♻️ " + item.optString("name"), "ট্যাপ করলে রিস্টোর হবে", "RESTORE", "#471435", "#220A1A", "#FB7185", () -> {
-                JSONArray nextT = new JSONArray();
-                for (int j = 0; j < trash.length(); j++) if (j != idx) nextT.put(trash.optJSONObject(j));
-                trash = nextT; if (item != null) profiles.put(item);
-                ProfileDatabase.saveProfiles(this, profiles); ProfileDatabase.saveTrash(this, trash);
-                refreshAll(); Toast.makeText(this, "♻️ রিস্টোর হয়েছে ✓", Toast.LENGTH_SHORT).show();
+            cards.add(new NeonCardDialogHelper.CardOption("🗑️ " + item.optString("name"), "২-ক্লিক সেফটি: ট্যাপ করে Restore বা Delete নিশ্চিত করো", "CONFIRM", "#471435", "#220A1A", "#FB7185", () -> {
+                new AlertDialog.Builder(this)
+                    .setTitle("🛡️ ২-ক্লিক সেফটি কনফার্মেশন")
+                    .setMessage("প্রোফাইল: " + item.optString("name") + "\nভুল ক্লিক এড়াতে নিশ্চিত করো কী করতে চাও:")
+                    .setPositiveButton("♻️ হ্যাঁ, রিস্টোর করো", (d2, w2) -> {
+                        JSONArray nextT = new JSONArray();
+                        for (int j = 0; j < trash.length(); j++) if (j != idx) nextT.put(trash.optJSONObject(j));
+                        trash = nextT; if (item != null) profiles.put(item);
+                        ProfileDatabase.saveProfiles(this, profiles); ProfileDatabase.saveTrash(this, trash);
+                        refreshAll(); Toast.makeText(this, "♻️ রিস্টোর হয়েছে ✓", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNeutralButton("🔥 স্থায়ী ডিলিট", (d2, w2) -> {
+                        JSONArray nextT = new JSONArray();
+                        for (int j = 0; j < trash.length(); j++) if (j != idx) nextT.put(trash.optJSONObject(j));
+                        trash = nextT; ProfileDatabase.saveTrash(this, trash);
+                        refreshAll(); Toast.makeText(this, "🔥 স্থায়ীভাবে ডিলিট হয়েছে ✓", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("বাতিল", null).show();
             }));
         }
-        NeonCardDialogHelper.showCardMenu(this, "🗑️ Trash Vault (" + trash.length() + ")", "ট্যাপ করলে রিস্টোর হবে", cards, "🔥 সব ডিলিট", () -> {
-            trash = new JSONArray(); ProfileDatabase.saveTrash(this, trash); refreshAll();
+        NeonCardDialogHelper.showCardMenu(this, "🗑️ Trash Vault (" + trash.length() + ")", "২-ক্লিক সেফটি চালু (ভুল ট্যাপে রিস্টোর/ডিলিট হবে না)", cards, "🔥 সব ডিলিট", () -> {
+            new AlertDialog.Builder(this)
+                .setTitle("⚠️ সব ট্র্যাশ স্থায়ীভাবে মুছবে?")
+                .setMessage(trash.length() + "টি প্রোফাইল স্থায়ীভাবে মুছে যাবে। নিশ্চিত?")
+                .setPositiveButton("হ্যাঁ, সব মুছো", (d2, w2) -> {
+                    trash = new JSONArray(); ProfileDatabase.saveTrash(this, trash); refreshAll();
+                    Toast.makeText(this, "🔥 ট্র্যাশ খালি করা হয়েছে ✓", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("বাতিল", null).show();
         });
     }
 
@@ -9267,6 +9258,9 @@ public class BrowserActivity extends AppCompatActivity {
                 if (isPrimary && tabs.indexOf(v) == activeTabIdx) {
                     if (url != null && url.startsWith("http") && !etUrl.hasFocus()) etUrl.setText(url);
                     progressBar.setProgress(25);
+                }
+                if (ConfigStore.isBlockAllMedia(getApplicationContext())) {
+                    v.evaluateJavascript("(function(){if(window.__av2HardMute)return;window.__av2HardMute=1;try{HTMLMediaElement.prototype.play=function(){try{this.pause();}catch(e){}return Promise.resolve();};}catch(e){}})();", null);
                 }
                 if (!isSafeNoHookRoute(url)) {
                     v.evaluateJavascript(StealthJsBuilder.buildStealth(getApplicationContext(), prof, finalEffectiveUa), null);
@@ -10219,6 +10213,8 @@ public class BrowserActivity extends AppCompatActivity {
 
     @Override protected void onPause() {
         handler.removeCallbacks(browserMotiWatcher);
+        for (WebView w : tabs) { try { w.onPause(); } catch (Throwable ignored) {} }
+        if (secondaryWeb != null) { try { secondaryWeb.onPause(); } catch (Throwable ignored) {} }
         super.onPause();
         saveSessionSnapshot();
     }
@@ -10235,6 +10231,82 @@ public class BrowserActivity extends AppCompatActivity {
     }
 
     private class B40Bridge {
+        @JavascriptInterface public void onUserAction(final String kind) {
+            if (kind == null) return;
+            runOnUiThread(() -> {
+                if (floatingOrb == null || !ConfigStore.isAiCatAgentEnabled(BrowserActivity.this) || isFinishing() || isDestroyed()) return;
+                try {
+                    String note = "✨ Great move!";
+                    if ("LIKE".equals(kind)) note = "❤️ Liked! 🔥";
+                    else if ("COMMENT".equals(kind)) note = "💬 Commenting! ✨";
+                    else if ("RETWEET".equals(kind)) note = "🔁 Reposted! ⚡";
+                    else if ("BOOKMARK".equals(kind)) note = "🔖 Saved! 💎";
+                    else if ("POST".equals(kind)) note = "🚀 Posted! 💰";
+                    floatingOrb.invalidate();
+                    floatingOrb.animate().scaleX(1.22f).scaleY(1.22f).rotation(10f).setDuration(90)
+                        .withEndAction(() -> floatingOrb.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(110).start()).start();
+                    if (catReactionBubble == null && rootFrame != null) {
+                        catReactionBubble = new TextView(BrowserActivity.this);
+                        catReactionBubble.setTextColor(Color.parseColor("#00F5D4"));
+                        catReactionBubble.setTextSize(10f);
+                        catReactionBubble.setTypeface(null, Typeface.BOLD);
+                        catReactionBubble.setPadding(dp(8), dp(3), dp(8), dp(3));
+                        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                        bg.setColor(Color.parseColor("#D90F172A")); bg.setCornerRadius(dp(10));
+                        bg.setStroke(dp(1), Color.parseColor("#00F5D4"));
+                        catReactionBubble.setBackground(bg); catReactionBubble.setClickable(false); catReactionBubble.setFocusable(false);
+                        catReactionBubble.setElevation(14f * getResources().getDisplayMetrics().density);
+                        rootFrame.addView(catReactionBubble, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+                    }
+                    if (catReactionBubble != null) {
+                        catReactionBubble.setText(note);
+                        catReactionBubble.setX(Math.max(dp(8), Math.min(rootFrame.getWidth() - dp(130), floatingOrb.getX() - dp(40))));
+                        catReactionBubble.setY(Math.max(dp(56), floatingOrb.getY() - dp(30)));
+                        catReactionBubble.setAlpha(0.98f); catReactionBubble.setVisibility(View.VISIBLE);
+                        catReactionBubble.animate().cancel();
+                        catReactionBubble.animate().alpha(0f).setStartDelay(1350L).setDuration(300L).start();
+                    }
+                } catch (Throwable ignored) {}
+            });
+        }
+        @JavascriptInterface public void resolveTweetMedia(final String tid) {
+            if (tid == null || !tid.matches("\\d{10,22}")) return;
+            new Thread(() -> {
+                java.util.LinkedHashSet<String> found = new java.util.LinkedHashSet<>();
+                String[] apis = {
+                    "https://api.fxtwitter.com/i/status/" + tid,
+                    "https://api.vxtwitter.com/Twitter/status/" + tid
+                };
+                for (String api : apis) {
+                    try {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Media/2.6)");
+                        c.setConnectTimeout(4500); c.setReadTimeout(4500);
+                        if (c.getResponseCode() == 200) {
+                            BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                            StringBuilder sb = new StringBuilder(); String l;
+                            while ((l = br.readLine()) != null) sb.append(l);
+                            br.close();
+                            String body = sb.toString().replace("\\/", "/");
+                            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://video\\.twimg\\.com[^\"'\\s\\\\]+\\.mp4[^\"'\\s\\\\]*").matcher(body);
+                            while (m.find()) {
+                                String u = m.group(0);
+                                if (!u.contains("init.mp4") && !u.contains("mp4a")) found.add(u);
+                            }
+                            if (!found.isEmpty()) break;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                final org.json.JSONArray arr = new org.json.JSONArray();
+                for (String u : found) arr.put(u);
+                runOnUiThread(() -> {
+                    WebView cw = curWeb();
+                    if (cw != null && !isFinishing()) {
+                        cw.evaluateJavascript("if(window.__b40Sniff)window.__b40Sniff.openSheet(" + arr.toString() + ",'Video (Verified)');", null);
+                    }
+                });
+            }).start();
+        }
         @JavascriptInterface public String getFreshPersonaJson() {
             try { return OfflineSpintaxEngine.buildPersonaBySeed(getApplicationContext(), Math.abs(System.nanoTime())).toString(); }
             catch (Exception e) { return "{}"; }

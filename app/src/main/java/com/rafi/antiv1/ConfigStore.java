@@ -115,16 +115,16 @@ public class ConfigStore {
 
     // Search Engine Switcher (0=Google, 1=DuckDuckGo, 2=Brave, 3=Bing, 4=Yandex)
     public static int getSearchEngineIndex(Context c) { return Math.abs(getInt(c, "search_engine_idx", 0)) % 5; }
-    public static void setSearchEngineIndex(Context c, int idx) { setInt(c, "search_engine_idx", Math.abs(idx) % 5); }
+    public static void setSearchEngineIndex(Context c, int idx) { setInt(c, "search_engine_idx", Math.abs(idx) % 18); }
 
     // Persona Language & Mature Anime Avatar Style
     public static String getPersonaLang(Context c) { return getStr(c, "persona_lang", "MIX"); }
     public static void setPersonaLang(Context c, String l) { setStr(c, "persona_lang", l); }
 
-    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 8; }
-    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 8); }
+    public static int getAvatarStyleIdx(Context c) { return Math.abs(getInt(c, "avatar_style_idx", 0)) % 18; }
+    public static void setAvatarStyleIdx(Context c, int idx) { setInt(c, "avatar_style_idx", Math.abs(idx) % 18); }
     public static int getAvatarSceneIdx(Context c) { return Math.abs(getInt(c, "avatar_scene_idx", 0)) % 5; }
-    public static void setAvatarSceneIdx(Context c, int idx) { setInt(c, "avatar_scene_idx", Math.abs(idx) % 5); }
+    public static void setAvatarSceneIdx(Context c, int idx) { setInt(c, "avatar_scene_idx", Math.abs(idx) % 18); }
     public static boolean isAutoPersonaFillEnabled(Context c) { return getBool(c, "opt_auto_persona_fill", true); }
     public static void setAutoPersonaFillEnabled(Context c, boolean on) { setBool(c, "opt_auto_persona_fill", on); }
     public static boolean isBlockAllMedia(Context c) { return getBool(c, "opt_block_all_media", false); }
@@ -176,6 +176,8 @@ public class ConfigStore {
     public static void setLightingIntensityPct(Context c, int v) { setLightIntEq(c, v); }
 
     // 0=DJ Strobe, 1=Neon Chase, 2=Biye-Bari Twinkle, 3=Choco Pulse, 4=OFF
+    public static int getTubeWidthDp(Context c) { return Math.max(2, Math.min(8, getInt(c, "eq_tube_dp", 3))); }
+    public static void setTubeWidthDp(Context c, int v) { setInt(c, "eq_tube_dp", Math.max(2, Math.min(8, v))); }
     public static int getLightingMode(Context c) { return Math.max(0, Math.min(4, getInt(c, "opt_light_mode", 4))); }
     public static void setLightingMode(Context c, int mode) { setInt(c, "opt_light_mode", Math.max(0, Math.min(4, mode))); }
 
@@ -256,7 +258,7 @@ public class ConfigStore {
     public static boolean isMediaLoadEnabled(Context c) { return getBool(c, "opt_media_load_on", true); }
     public static void setMediaLoadEnabled(Context c, boolean on) { setBool(c, "opt_media_load_on", on); }
     public static int getAvatarTemplateIdx(Context c) { return Math.abs(getInt(c, "av_tpl_idx", 0)) % 50; }
-    public static void setAvatarTemplateIdx(Context c, int idx) { setInt(c, "av_tpl_idx", Math.abs(idx) % 50); }
+    public static void setAvatarTemplateIdx(Context c, int idx) { setInt(c, "av_tpl_idx", Math.abs(idx) % 18); }
     public static boolean isAvatarTemplateLocked(Context c) { return getBool(c, "av_tpl_locked", false); }
     public static void setAvatarTemplateLocked(Context c, boolean on) { setBool(c, "av_tpl_locked", on); }
     public static int getAvatarOutputType(Context c) { return Math.abs(getInt(c, "av_out_type", 0)) % 3; }

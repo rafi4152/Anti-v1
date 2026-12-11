@@ -555,6 +555,9 @@ public class BrowserActivity extends AppCompatActivity {
                     if (url != null && url.startsWith("http") && !etUrl.hasFocus()) etUrl.setText(url);
                     progressBar.setProgress(25);
                 }
+                if (ConfigStore.isBlockAllMedia(getApplicationContext())) {
+                    v.evaluateJavascript("(function(){if(window.__av2HardMute)return;window.__av2HardMute=1;try{HTMLMediaElement.prototype.play=function(){try{this.pause();}catch(e){}return Promise.resolve();};}catch(e){}})();", null);
+                }
                 if (!isSafeNoHookRoute(url)) {
                     v.evaluateJavascript(StealthJsBuilder.buildStealth(getApplicationContext(), prof, finalEffectiveUa), null);
                 }
@@ -1506,6 +1509,8 @@ public class BrowserActivity extends AppCompatActivity {
 
     @Override protected void onPause() {
         handler.removeCallbacks(browserMotiWatcher);
+        for (WebView w : tabs) { try { w.onPause(); } catch (Throwable ignored) {} }
+        if (secondaryWeb != null) { try { secondaryWeb.onPause(); } catch (Throwable ignored) {} }
         super.onPause();
         saveSessionSnapshot();
     }
@@ -1522,6 +1527,82 @@ public class BrowserActivity extends AppCompatActivity {
     }
 
     private class B40Bridge {
+        @JavascriptInterface public void onUserAction(final String kind) {
+            if (kind == null) return;
+            runOnUiThread(() -> {
+                if (floatingOrb == null || !ConfigStore.isAiCatAgentEnabled(BrowserActivity.this) || isFinishing() || isDestroyed()) return;
+                try {
+                    String note = "✨ Great move!";
+                    if ("LIKE".equals(kind)) note = "❤️ Liked! 🔥";
+                    else if ("COMMENT".equals(kind)) note = "💬 Commenting! ✨";
+                    else if ("RETWEET".equals(kind)) note = "🔁 Reposted! ⚡";
+                    else if ("BOOKMARK".equals(kind)) note = "🔖 Saved! 💎";
+                    else if ("POST".equals(kind)) note = "🚀 Posted! 💰";
+                    floatingOrb.invalidate();
+                    floatingOrb.animate().scaleX(1.22f).scaleY(1.22f).rotation(10f).setDuration(90)
+                        .withEndAction(() -> floatingOrb.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(110).start()).start();
+                    if (catReactionBubble == null && rootFrame != null) {
+                        catReactionBubble = new TextView(BrowserActivity.this);
+                        catReactionBubble.setTextColor(Color.parseColor("#00F5D4"));
+                        catReactionBubble.setTextSize(10f);
+                        catReactionBubble.setTypeface(null, Typeface.BOLD);
+                        catReactionBubble.setPadding(dp(8), dp(3), dp(8), dp(3));
+                        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                        bg.setColor(Color.parseColor("#D90F172A")); bg.setCornerRadius(dp(10));
+                        bg.setStroke(dp(1), Color.parseColor("#00F5D4"));
+                        catReactionBubble.setBackground(bg); catReactionBubble.setClickable(false); catReactionBubble.setFocusable(false);
+                        catReactionBubble.setElevation(14f * getResources().getDisplayMetrics().density);
+                        rootFrame.addView(catReactionBubble, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+                    }
+                    if (catReactionBubble != null) {
+                        catReactionBubble.setText(note);
+                        catReactionBubble.setX(Math.max(dp(8), Math.min(rootFrame.getWidth() - dp(130), floatingOrb.getX() - dp(40))));
+                        catReactionBubble.setY(Math.max(dp(56), floatingOrb.getY() - dp(30)));
+                        catReactionBubble.setAlpha(0.98f); catReactionBubble.setVisibility(View.VISIBLE);
+                        catReactionBubble.animate().cancel();
+                        catReactionBubble.animate().alpha(0f).setStartDelay(1350L).setDuration(300L).start();
+                    }
+                } catch (Throwable ignored) {}
+            });
+        }
+        @JavascriptInterface public void resolveTweetMedia(final String tid) {
+            if (tid == null || !tid.matches("\\d{10,22}")) return;
+            new Thread(() -> {
+                java.util.LinkedHashSet<String> found = new java.util.LinkedHashSet<>();
+                String[] apis = {
+                    "https://api.fxtwitter.com/i/status/" + tid,
+                    "https://api.vxtwitter.com/Twitter/status/" + tid
+                };
+                for (String api : apis) {
+                    try {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; AntiV2Media/2.6)");
+                        c.setConnectTimeout(4500); c.setReadTimeout(4500);
+                        if (c.getResponseCode() == 200) {
+                            BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                            StringBuilder sb = new StringBuilder(); String l;
+                            while ((l = br.readLine()) != null) sb.append(l);
+                            br.close();
+                            String body = sb.toString().replace("\\/", "/");
+                            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://video\\.twimg\\.com[^\"'\\s\\\\]+\\.mp4[^\"'\\s\\\\]*").matcher(body);
+                            while (m.find()) {
+                                String u = m.group(0);
+                                if (!u.contains("init.mp4") && !u.contains("mp4a")) found.add(u);
+                            }
+                            if (!found.isEmpty()) break;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                final org.json.JSONArray arr = new org.json.JSONArray();
+                for (String u : found) arr.put(u);
+                runOnUiThread(() -> {
+                    WebView cw = curWeb();
+                    if (cw != null && !isFinishing()) {
+                        cw.evaluateJavascript("if(window.__b40Sniff)window.__b40Sniff.openSheet(" + arr.toString() + ",'Video (Verified)');", null);
+                    }
+                });
+            }).start();
+        }
         @JavascriptInterface public String getFreshPersonaJson() {
             try { return OfflineSpintaxEngine.buildPersonaBySeed(getApplicationContext(), Math.abs(System.nanoTime())).toString(); }
             catch (Exception e) { return "{}"; }

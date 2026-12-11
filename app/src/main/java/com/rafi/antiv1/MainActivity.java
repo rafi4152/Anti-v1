@@ -111,7 +111,7 @@ public class MainActivity extends AppCompatActivity {
     private final java.util.Map<String, Long> bgLastCheckedMap = new java.util.concurrent.ConcurrentHashMap<>();
     private final Runnable bgUsernameMonitor = new Runnable() {
         @Override public void run() {
-            if (!bgCheckBusy && profiles != null && profiles.length() > 0) {
+            if (!bgCheckBusy && ConfigStore.isAutoUserCheckEnabled(MainActivity.this) && profiles != null && profiles.length() > 0 && (rvProfiles == null || rvProfiles.getScrollState() == RecyclerView.SCROLL_STATE_IDLE)) {
                 final int len = profiles.length();
                 JSONObject picked = null;
                 long now = System.currentTimeMillis();
@@ -155,7 +155,7 @@ public class MainActivity extends AppCompatActivity {
                     }).start();
                 }
             }
-            handler.postDelayed(this, 3000L);
+            handler.postDelayed(this, 180000L);
         }
     };
 
@@ -356,7 +356,7 @@ public class MainActivity extends AppCompatActivity {
         handler.removeCallbacks(liveRuntimeTicker);
         handler.postDelayed(liveRuntimeTicker, 1000L);
         handler.removeCallbacks(bgUsernameMonitor);
-        handler.postDelayed(bgUsernameMonitor, 3000L);
+        if (ConfigStore.isAutoUserCheckEnabled(this)) handler.postDelayed(bgUsernameMonitor, 60000L);
 
         reloadData();
         if (profiles.length() == 0) {
@@ -407,7 +407,6 @@ public class MainActivity extends AppCompatActivity {
     private void askNonIntrusivePermissions() {
         if (Build.VERSION.SDK_INT >= 23) {
             List<String> req = new ArrayList<>();
-            req.add("android.permission.RECORD_AUDIO");
             if (Build.VERSION.SDK_INT >= 33) {
                 req.add("android.permission.POST_NOTIFICATIONS");
                 req.add("android.permission.READ_MEDIA_IMAGES");
@@ -679,7 +678,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, dp(35), 0.85f); llp.setMargins(0, 0, dp(3), dp(6)); bLang.setLayoutParams(llp);
 
         final Button bSty = new Button(this);
-        bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); bSty.setTextColor(Color.WHITE); bSty.setAllCaps(false); bSty.setTextSize(9.5f);
+        bSty.setText("🎭 " + (styleIdx[0] + 1) + "/18"); bSty.setTextColor(Color.WHITE); bSty.setAllCaps(false); bSty.setTextSize(9.5f);
         bSty.setBackgroundResource(R.drawable.bg_btn_purple);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(35), 0.95f); slp.setMargins(0, 0, dp(3), dp(6)); bSty.setLayoutParams(slp);
 
@@ -748,11 +747,11 @@ public class MainActivity extends AppCompatActivity {
                 rebuildArt.run();
             }).show());
 
-        bSty.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🎭 8 Visual Art & Post Styles")
+        bSty.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("🎭 18 Pro Templates (18M+ Variations)")
             .setItems(AnimeAvatarGenerator.STYLE_NAMES, (d2, which) -> {
                 styleIdx[0] = which;
                 ConfigStore.setAvatarStyleIdx(this, which);
-                bSty.setText("🎭 " + (which + 1) + "/8");
+                bSty.setText("🎭 " + (which + 1) + "/18");
                 rebuildArt.run();
             }).show());
 
@@ -773,7 +772,7 @@ public class MainActivity extends AppCompatActivity {
         bRoll.setOnClickListener(v -> {
             HapticEngine.play(this, v, HapticEngine.PATTERN_TAP);
             avSeed[0] = Math.abs(r.nextLong()) + 1L;
-            if (!lockChar[0]) { styleIdx[0] = (int) (avSeed[0] % AnimeAvatarGenerator.STYLE_NAMES.length); bSty.setText("🎭 " + (styleIdx[0] + 1) + "/8"); }
+            if (!lockChar[0]) { styleIdx[0] = (int) (avSeed[0] % AnimeAvatarGenerator.STYLE_NAMES.length); bSty.setText("🎭 " + (styleIdx[0] + 1) + "/18"); }
             if (!lockScene[0]) { sceneIdx[0] = (int) ((avSeed[0] / 7L) % AnimeAvatarGenerator.SCENE_NAMES.length); bScn.setText("🌆 " + (sceneIdx[0] + 1) + "/5"); }
             if (!lockPersona[0]) {
                 curFp[0] = FingerprintMatrixEngine.buildIdentityByNumber(avSeed[0]);
@@ -1462,16 +1461,35 @@ public class MainActivity extends AppCompatActivity {
         List<NeonCardDialogHelper.CardOption> cards = new ArrayList<>();
         for (int i = 0; i < trash.length(); i++) {
             final int idx = i; final JSONObject item = trash.optJSONObject(i);
-            cards.add(new NeonCardDialogHelper.CardOption("♻️ " + item.optString("name"), "ট্যাপ করলে রিস্টোর হবে", "RESTORE", "#471435", "#220A1A", "#FB7185", () -> {
-                JSONArray nextT = new JSONArray();
-                for (int j = 0; j < trash.length(); j++) if (j != idx) nextT.put(trash.optJSONObject(j));
-                trash = nextT; if (item != null) profiles.put(item);
-                ProfileDatabase.saveProfiles(this, profiles); ProfileDatabase.saveTrash(this, trash);
-                refreshAll(); Toast.makeText(this, "♻️ রিস্টোর হয়েছে ✓", Toast.LENGTH_SHORT).show();
+            cards.add(new NeonCardDialogHelper.CardOption("🗑️ " + item.optString("name"), "২-ক্লিক সেফটি: ট্যাপ করে Restore বা Delete নিশ্চিত করো", "CONFIRM", "#471435", "#220A1A", "#FB7185", () -> {
+                new AlertDialog.Builder(this)
+                    .setTitle("🛡️ ২-ক্লিক সেফটি কনফার্মেশন")
+                    .setMessage("প্রোফাইল: " + item.optString("name") + "\nভুল ক্লিক এড়াতে নিশ্চিত করো কী করতে চাও:")
+                    .setPositiveButton("♻️ হ্যাঁ, রিস্টোর করো", (d2, w2) -> {
+                        JSONArray nextT = new JSONArray();
+                        for (int j = 0; j < trash.length(); j++) if (j != idx) nextT.put(trash.optJSONObject(j));
+                        trash = nextT; if (item != null) profiles.put(item);
+                        ProfileDatabase.saveProfiles(this, profiles); ProfileDatabase.saveTrash(this, trash);
+                        refreshAll(); Toast.makeText(this, "♻️ রিস্টোর হয়েছে ✓", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNeutralButton("🔥 স্থায়ী ডিলিট", (d2, w2) -> {
+                        JSONArray nextT = new JSONArray();
+                        for (int j = 0; j < trash.length(); j++) if (j != idx) nextT.put(trash.optJSONObject(j));
+                        trash = nextT; ProfileDatabase.saveTrash(this, trash);
+                        refreshAll(); Toast.makeText(this, "🔥 স্থায়ীভাবে ডিলিট হয়েছে ✓", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("বাতিল", null).show();
             }));
         }
-        NeonCardDialogHelper.showCardMenu(this, "🗑️ Trash Vault (" + trash.length() + ")", "ট্যাপ করলে রিস্টোর হবে", cards, "🔥 সব ডিলিট", () -> {
-            trash = new JSONArray(); ProfileDatabase.saveTrash(this, trash); refreshAll();
+        NeonCardDialogHelper.showCardMenu(this, "🗑️ Trash Vault (" + trash.length() + ")", "২-ক্লিক সেফটি চালু (ভুল ট্যাপে রিস্টোর/ডিলিট হবে না)", cards, "🔥 সব ডিলিট", () -> {
+            new AlertDialog.Builder(this)
+                .setTitle("⚠️ সব ট্র্যাশ স্থায়ীভাবে মুছবে?")
+                .setMessage(trash.length() + "টি প্রোফাইল স্থায়ীভাবে মুছে যাবে। নিশ্চিত?")
+                .setPositiveButton("হ্যাঁ, সব মুছো", (d2, w2) -> {
+                    trash = new JSONArray(); ProfileDatabase.saveTrash(this, trash); refreshAll();
+                    Toast.makeText(this, "🔥 ট্র্যাশ খালি করা হয়েছে ✓", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("বাতিল", null).show();
         });
     }
 

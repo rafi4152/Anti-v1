@@ -1,15 +1,23 @@
 {
-  "version": "Anti-V1",
+  "version": "Anti-V2",
   "top_10_sites": [
-    { "title": "📢 X Ads Manager", "sub": "ads.x.com", "url": "https://ads.x.com/", "color": "purple" },
     { "title": "𝕏 Home Feed", "sub": "x.com/home", "url": "https://x.com/home", "color": "cyan" },
+    { "title": "📢 X Ads Manager", "sub": "ads.x.com", "url": "https://ads.x.com/", "color": "purple" },
     { "title": "👤 My X Profile", "sub": "x.com/i/profile", "url": "https://x.com/i/profile", "color": "emerald" },
+    { "title": "✏️ Edit Profile (Safe)", "sub": "mobile.x.com/settings/profile", "url": "https://mobile.x.com/settings/profile", "color": "gold" },
     { "title": "🔎 X Explore", "sub": "Trending & Viral", "url": "https://x.com/explore", "color": "gold" },
+    { "title": "🔖 X Bookmarks", "sub": "Saved Posts", "url": "https://x.com/i/bookmarks", "color": "blue" },
     { "title": "🔔 Notifications", "sub": "Alerts & Mentions", "url": "https://x.com/notifications", "color": "pink" },
     { "title": "💬 X Messages", "sub": "Direct Inbox", "url": "https://x.com/messages", "color": "blue" },
-    { "title": "⚙️ X Settings", "sub": "Account & Security", "url": "https://x.com/settings/account", "color": "cyan" },
+    { "title": "📊 X Analytics", "sub": "Views & Engagement", "url": "https://x.com/i/account_analytics", "color": "purple" },
+    { "title": "⚙️ X Account Settings", "sub": "Username & Security", "url": "https://x.com/settings/account", "color": "cyan" },
     { "title": "📝 X Signup Flow", "sub": "Create Fresh ID", "url": "https://x.com/i/flow/signup", "color": "emerald" },
-    { "title": "🔍 PixelScan Test", "sub": "Check Masking", "url": "https://pixelscan.net/", "color": "gold" },
-    { "title": "🛡️ BrowserScan", "sub": "Bot & Leak Score", "url": "https://www.browserscan.net/", "color": "purple" }
+    { "title": "🔍 PixelScan Test", "sub": "Masking & Bot Check", "url": "https://pixelscan.net/", "color": "gold" },
+    { "title": "🛡️ BrowserScan", "sub": "Fingerprint Score", "url": "https://www.browserscan.net/", "color": "purple" },
+    { "title": "🧬 CreepJS Audit", "sub": "Deep Stealth Test", "url": "https://abrahamjuliot.github.io/creepjs/", "color": "pink" },
+    { "title": "🌍 Whoer IP Check", "sub": "Anonymity & DNS", "url": "https://whoer.net/", "color": "emerald" },
+    { "title": "📡 Live IP JSON", "sub": "Fast Carrier IP Check", "url": "http://ip-api.com/json/", "color": "cyan" },
+    { "title": "📧 Mail.tm TempMail", "sub": "Fast Disposable Mail", "url": "https://mail.tm/", "color": "blue" },
+    { "title": "🔗 Linktree Bio", "sub": "Manage Offer Links", "url": "https://linktr.ee/", "color": "emerald" }
   ]
 }
